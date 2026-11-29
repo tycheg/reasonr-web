@@ -3,15 +3,16 @@
 A model's interface is apps, screens and primitives in the language (RFC §22). A product engineer builds screens from primitives bound to queries and commands; no TypeScript is needed for that. Examples are the taxi screens in `compiler/examples/taxi/src/contexts/Ordering/` (`ui.rr` for the customer, the driver and the dispatcher, `admin.rr` for the admin app) and the apps in `compiler/examples/taxi/src/apps`.
 
 ```rr
-app(Staff, admin, support) Admin "Admin"     # who signs in: an actor and roles
-  language en
+@title("Admin") @language(en)
+app(Staff, admin, support) Admin             # who signs in: an actor and roles
   Menu
     AdminOrders
 
-screen AdminOrder(orderId Order.Id) "Order"
-  Card Order.Details                         # orderId ← the screen parameter
+@title("Order")
+screen AdminOrder(orderId Order.Id)
+  Card(Order.Details)                        # orderId ← the screen parameter
     Actions
-      Edit Order.Edit "Edit" if status == searching
+      Edit(Order.Edit, label: "Edit", visible: status == searching)
 ```
 
 - **Apps and access.** The listed actors and roles sign in to an app; a node whose method they cannot call is not shown. `app … auto` builds the interface from the types, and `reasonr ui eject App` turns it into source to edit.
