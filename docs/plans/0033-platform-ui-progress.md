@@ -25,6 +25,6 @@ Not done:
 - a manifest per app (the manifest is the bundle's, with `start_url` `/ui/`);
 - Web Push.
 
-## Deviation
+## Decision
 
-**The catalog stays on Ant Design.** The plan said plain React with CSS modules and no external library. The catalog is themed through Ant Design's tokens instead of being rewritten. Whether to rewrite it is the author's decision.
+**The catalog stays on Ant Design.** The plan said plain React with CSS modules and no external library. The author decided on 2026-11-30 to keep the catalog on Ant Design, themed through its tokens.
