@@ -69,9 +69,13 @@ export class Api {
   }
 
   /** An actor's notifications over WebSocket: the credentials are in the subprotocol. */
-  subscribe(on: (n: Notification) => void): () => void {
-    if (!this.session?.me) return () => {};
-    const url = new URL(this.base + "/api/ws", location.href);
+  /**
+   * subscribe listens to the caller's notifications and, with onChange, to
+   * the tenant's change signals that live screens reread on (plan 0027).
+   */
+  subscribe(on: (n: Notification) => void, onChange?: (position: number) => void): () => void {
+    if (!this.session) return () => {};
+    const url = new URL(this.base + "/api/ws" + (onChange ? "?changes=1" : ""), location.href);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
     let ws: WebSocket;
     try {
@@ -81,7 +85,9 @@ export class Api {
     }
     ws.onmessage = (e) => {
       try {
-        on(JSON.parse(String(e.data)) as Notification);
+        const m = JSON.parse(String(e.data)) as Notification & { change?: number };
+        if (typeof m.change === "number") onChange?.(m.change);
+        else on(m);
       } catch {
         /* the frame is not JSON — skip it */
       }

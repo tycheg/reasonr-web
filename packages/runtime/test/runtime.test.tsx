@@ -16,6 +16,20 @@ const details = { orderId: o1, status: "searching", orderRoute: { from: { lat: 5
 
 type Call = { method: string; url: string; body?: unknown; auth?: string };
 let calls: Call[] = [];
+let liveOrders = false;
+
+/** The orders screen with its table bound live: true. */
+function liveView() {
+  const v = JSON.parse(JSON.stringify(ordersView));
+  const mark = (nodes: any[]) => {
+    for (const n of nodes ?? []) {
+      for (const prm of n.params ?? []) if (prm.name === "live") prm.value = { value: true };
+      mark(n.children);
+    }
+  };
+  mark(v.nodes);
+  return v;
+}
 let data: Record<string, unknown> = {};
 
 function respond(body: unknown, status = 200) {
@@ -38,7 +52,7 @@ beforeEach(() => {
     if (p === "/app/_login") return respond({ test: true });
     if (p === "/app/Admin") return respond(manifest);
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrder.")) return respond(orderView);
-    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(ordersView);
+    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : ordersView);
     if (call.method === "POST") return respond({ status: "accepted", position: "7", notifications: [] });
     const name = p.split("/")[3];
     if (data[name]) return respond(data[name]);
@@ -128,5 +142,28 @@ describe("web runtime", () => {
     await waitFor(() => expect(rr("place:Admin.AdminOrder:Order.Details")).not.toBeNull());
     const items: Item[] = [];
     void items;
+  });
+
+  it("rereads a live screen after a change signal", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    liveOrders = true;
+    try {
+      open("/ui/Admin/Ordering.AdminOrders");
+      await waitFor(() => expect(rr(`item:Admin.AdminOrders:Order.List:${o1}`)).not.toBeNull());
+      const reads = () => calls.filter((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders")).length;
+      const before = reads();
+      act(() => {
+        dispatchEvent(new CustomEvent("reasonr:change", { detail: 9 }));
+        dispatchEvent(new CustomEvent("reasonr:change", { detail: 10 }));
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(1100);
+      });
+      await waitFor(() => expect(reads()).toBe(before + 1));
+      expect(calls.at(-1)?.url).toContain("after=10");
+    } finally {
+      liveOrders = false;
+      vi.useRealTimers();
+    }
   });
 });

@@ -93,7 +93,10 @@ export function App({ primitives, base = "", shell }: AppProps) {
     );
   }, [api, session, route.app]);
   const say = useCallback((m: Msg) => setMsgs((old) => [...old.slice(-4), m]), []);
-  useEffect(() => api.subscribe((n) => say({ kind: "notification", name: n.name, text: n.name })), [api, say]);
+  useEffect(() => api.subscribe(
+    (n) => say({ kind: "notification", name: n.name, text: n.name }),
+    (pos) => dispatchEvent(new CustomEvent<number>(changeEvent, { detail: pos })),
+  ), [api, say]);
 
   const navigate = useCallback((screen: string, params: Record<string, Value>) => {
     const r = { app: route.app, screen, params };
@@ -156,6 +159,28 @@ function ScreenPage({ env0, name, params, after: first }: { env0: ScreenEnv; nam
   const load = useCallback(() => {
     api.data(manifest.app, name, params, after.current).then(setData, (e) => setProblem(String(e)));
   }, [api, manifest.app, name, params]);
+  const live = view ? hasLive(view.nodes) : false;
+  useEffect(() => {
+    if (!live) return;
+    // A live screen rereads its data when records change, at most once a
+    // second (plan 0027).
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let latest = 0;
+    const on = (e: Event) => {
+      latest = Math.max(latest, (e as CustomEvent<number>).detail);
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        after.current = String(latest); // read at least what changed
+        load();
+      }, liveDelay);
+    };
+    addEventListener(changeEvent, on);
+    return () => {
+      removeEventListener(changeEvent, on);
+      if (timer) clearTimeout(timer);
+    };
+  }, [live, load]);
   useEffect(() => {
     const hash = manifest.screens[name];
     if (!hash) {
@@ -224,4 +249,19 @@ function TestLogin({ onLogin }: { onLogin(s: Session): void }) {
       <button data-rr="login:submit" type="submit">Sign in</button>
     </form>
   );
+}
+
+/** The window event of a change signal; its detail is the position. */
+export const changeEvent = "reasonr:change";
+
+/** How long a live screen waits to reread after a change signal (ms). */
+export const liveDelay = 1000;
+
+/** hasLive reports whether a screen has a node bound with live: true. */
+function hasLive(nodes: Screen["nodes"] | undefined): boolean {
+  for (const n of nodes ?? []) {
+    if (n.params?.some((p) => p.name === "live" && p.value?.value === true)) return true;
+    if (hasLive(n.children)) return true;
+  }
+  return false;
 }
