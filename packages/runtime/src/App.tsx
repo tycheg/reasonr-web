@@ -95,7 +95,7 @@ export function App({ primitives, base = "", shell }: AppProps) {
   const say = useCallback((m: Msg) => setMsgs((old) => [...old.slice(-4), m]), []);
   useEffect(() => api.subscribe(
     (n) => say({ kind: "notification", name: n.name, text: n.name }),
-    (pos) => dispatchEvent(new CustomEvent<number>(changeEvent, { detail: pos })),
+    (pos, types) => dispatchEvent(new CustomEvent<Change>(changeEvent, { detail: { position: pos, types } })),
   ), [api, say]);
 
   const navigate = useCallback((screen: string, params: Record<string, Value>) => {
@@ -153,6 +153,8 @@ export function App({ primitives, base = "", shell }: AppProps) {
 function ScreenPage({ env0, name, params, after: first }: { env0: ScreenEnv; name: string; params: Record<string, Value>; after?: string }) {
   const [view, setView] = useState<Screen | null>(null);
   const [data, setData] = useState<ScreenData | null>(null);
+  const reads = useRef<string[] | undefined>(undefined);
+  reads.current = data?.reads;
   const [problem, setProblem] = useState("");
   const after = useRef<string | undefined>(first);
   const { api, manifest } = env0;
@@ -167,7 +169,9 @@ function ScreenPage({ env0, name, params, after: first }: { env0: ScreenEnv; nam
     let timer: ReturnType<typeof setTimeout> | undefined;
     let latest = 0;
     const on = (e: Event) => {
-      latest = Math.max(latest, (e as CustomEvent<number>).detail);
+      const c = (e as CustomEvent<Change>).detail;
+      if (!touches(c, reads.current)) return;
+      latest = Math.max(latest, c.position);
       if (timer) return;
       timer = setTimeout(() => {
         timer = undefined;
@@ -253,6 +257,21 @@ function TestLogin({ onLogin }: { onLogin(s: Session): void }) {
 
 /** The window event of a change signal; its detail is the position. */
 export const changeEvent = "reasonr:change";
+
+/** A change signal: the position and the changed types, when the engine names them. */
+export interface Change {
+  position: number;
+  types?: string[];
+}
+
+/**
+ * touches reports whether a change concerns a screen that reads the types
+ * reads (plan 0027): without either list, every change does.
+ */
+export function touches(c: Change, reads: string[] | undefined): boolean {
+  if (!c.types || !reads?.length) return true;
+  return c.types.some((t) => reads.includes(t));
+}
 
 /** How long a live screen waits to reread after a change signal (ms). */
 export const liveDelay = 1000;

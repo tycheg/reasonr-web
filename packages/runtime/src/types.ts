@@ -150,6 +150,8 @@ export interface NodeState {
 export interface ScreenData {
   position?: string;
   nodes: Record<string, NodeState>;
+  /** The types the screen's live nodes read (plan 0027); absent — reread on any change. */
+  reads?: string[];
 }
 
 export interface BusinessError {

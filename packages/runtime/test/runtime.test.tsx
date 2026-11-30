@@ -55,7 +55,7 @@ beforeEach(() => {
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : ordersView);
     if (call.method === "POST") return respond({ status: "accepted", position: "7", notifications: [] });
     const name = p.split("/")[3];
-    if (data[name]) return respond(data[name]);
+    if (data[name]) return respond(liveOrders && name === "Ordering.AdminOrders" ? { ...data[name], reads: ["Ordering.Order"] } : data[name]);
     return respond({ error: "none" }, 404);
   });
 });
@@ -152,9 +152,17 @@ describe("web runtime", () => {
       await waitFor(() => expect(rr(`item:Admin.AdminOrders:Order.List:${o1}`)).not.toBeNull());
       const reads = () => calls.filter((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders")).length;
       const before = reads();
+      // A change of a type the screen does not read does not reread it.
       act(() => {
-        dispatchEvent(new CustomEvent("reasonr:change", { detail: 9 }));
-        dispatchEvent(new CustomEvent("reasonr:change", { detail: 10 }));
+        dispatchEvent(new CustomEvent("reasonr:change", { detail: { position: 11, types: ["Dispatch.Driver"] } }));
+      });
+      await act(async () => {
+        vi.advanceTimersByTime(1100);
+      });
+      expect(reads()).toBe(before);
+      act(() => {
+        dispatchEvent(new CustomEvent("reasonr:change", { detail: { position: 9, types: ["Ordering.Order"] } }));
+        dispatchEvent(new CustomEvent("reasonr:change", { detail: { position: 10 } }));
       });
       await act(async () => {
         vi.advanceTimersByTime(1100);
