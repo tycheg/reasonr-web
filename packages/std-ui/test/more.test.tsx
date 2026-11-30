@@ -80,6 +80,16 @@ describe("numbers and charts", () => {
   });
 });
 
+describe("tables", () => {
+  it("a page's totals show in the enumeration's order with captions", () => {
+    const { Table } = primitives;
+    const page = { items: [], next: null, totals: { done: 2, booked: 5, riding: 1 } };
+    const { container } = show(<Table data={page} columns={[]} rr={rr("tbl")} />);
+    const tags = [...container.querySelectorAll('[data-rr="totals"] .ant-tag')].map((x) => x.textContent);
+    expect(tags).toEqual(["booked 5", "On the way 1", "done 2"]);
+  });
+});
+
 describe("files", () => {
   it("sizes", () => {
     expect([size(512), size(1536), size(2.5 * 1024 * 1024)]).toEqual(["512 B", "1.5 KB", "2.5 MB"]);

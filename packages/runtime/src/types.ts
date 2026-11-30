@@ -183,4 +183,6 @@ export interface Login {
 export interface Page<T> {
   items: T[];
   next: string | null;
+  /** The count of rows by each value of an enumeration field: .totals(field) (plan 0026). */
+  totals?: Record<string, number>;
 }

@@ -83,6 +83,22 @@ function Actions({ list, row, i }: { list?: RowItem<Any>[]; row: Any; i: number 
   );
 }
 
+/** Totals shows the counts of a page by an enumeration's values (plan 0026), in the enumeration's order. */
+function Totals({ totals }: { totals?: Record<string, number> }) {
+  const env = useScreen();
+  if (!totals || Object.keys(totals).length === 0) return null;
+  const keys = Object.keys(totals);
+  const t = Object.values(env.view.types ?? {}).find((v) => v.values && keys.every((k) => v.values!.includes(k)));
+  const order = t?.values ?? keys;
+  return (
+    <Space wrap style={{ marginBottom: 8 }} data-rr="totals">
+      {order.filter((k) => k in totals).map((k) => (
+        <ATag key={k}>{t?.labels?.[k] ?? k} <b>{totals[k]}</b></ATag>
+      ))}
+    </Space>
+  );
+}
+
 function Table(p: Any) {
   const rows = rowsOf(p.data);
   const t = useT();
@@ -95,6 +111,7 @@ function Table(p: Any) {
   return (
     <div {...p.rr.root}>
       <Filters filters={p.filters} />
+      <Totals totals={(p.data as Page<Any> | undefined)?.totals} />
       <ATable
         size="small"
         rowKey="$key"
