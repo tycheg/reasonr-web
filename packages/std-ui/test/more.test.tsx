@@ -104,6 +104,19 @@ describe("files", () => {
     expect(container.querySelector('[data-rr="link"]')!.textContent).toBe("a.pdf2.0 KB");
   });
 
+  it("a suggest input offers the rows of its query and keeps typed text", async () => {
+    const suggest = vi.fn().mockResolvedValue([{ label: "6th St, Austin" }, { label: "6th Ave, Austin" }]);
+    const onChange = vi.fn();
+    const { SuggestInput } = primitives;
+    const { container } = show(<SuggestInput value="" onChange={onChange} suggest={suggest}
+      label={(r: any) => r.label} keyOf={(r: any) => r.label} rr={rr("sug")} />);
+    const input = container.querySelector('[data-rr="sug"] input, input[data-rr="sug"]') as HTMLInputElement;
+    fireEvent.change(input, { target: { value: "6th" } });
+    await waitFor(() => expect(suggest).toHaveBeenCalledWith("6th"));
+    expect(onChange).toHaveBeenCalledWith("6th");
+    await waitFor(() => expect(document.body.textContent).toContain("6th Ave, Austin"));
+  });
+
   it("a phone input keeps digits and phone signs", () => {
     const onChange = vi.fn();
     const { PhoneInput } = primitives;

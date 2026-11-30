@@ -229,6 +229,11 @@ function impl(env: ScreenEnv, name?: string): ComponentType<any> {
 }
 
 /** The properties of a primitive's parts, children, parameters and events. */
+/** propName is a parameter's prop: React keeps key and ref, so they pass as keyOf and refOf. */
+export function propName(param: string): string {
+  return param === "key" || param === "ref" ? param + "Of" : param;
+}
+
 function structure(env: ScreenEnv, n: Node, s: Scope): Record<string, unknown> {
   const props: Record<string, unknown> = {};
   const kids: Node[] = [];
@@ -238,11 +243,12 @@ function structure(env: ScreenEnv, n: Node, s: Scope): Record<string, unknown> {
   }
   props.children = items(env, n, kids, s, n.rows ? n.id : 0);
   for (const pv of n.params ?? []) {
-    if (pv.value) props[pv.name] = pv.value.value;
-    else if (pv.field) props[pv.name] = (row: Value) => get(row, pv.field);
-    else if (pv.screen) props[pv.name] = () => env.navigate(pv.screen!, {});
+    const name = propName(pv.name);
+    if (pv.value) props[name] = pv.value.value;
+    else if (pv.field) props[name] = (row: Value) => get(row, pv.field);
+    else if (pv.screen) props[name] = () => env.navigate(pv.screen!, {});
     else if (pv.query) {
-      props[pv.name] = async (...values: Value[]) => {
+      props[name] = async (...values: Value[]) => {
         const q = pv.query!;
         const provided: Record<string, Value> = {};
         (q.args ?? []).forEach((a, i) => {

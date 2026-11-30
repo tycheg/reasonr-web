@@ -9,9 +9,12 @@
 - `KpiTile` and `Chart(label, amount)` (plan 0032): a chart is bars sized by the largest row;
 - `Timeline` (plan 0028): rows with their children, for an aggregate's history;
 - `FileLink`, `Gallery` and `FileInput` (plan 0028): the runtime's `Api.upload` and `Api.download` carry the session, and `file` defaults to them;
-- `PhoneInput`.
+- `PhoneInput`;
+- `SuggestInput(suggest, key, label)` (plan 0026): suggestions from a query or an external system's query that the app API proxies.
 
-Not done: `SuggestInput` (it waits for the app API proxy of external queries, plan 0026), `Table` totals as tabs and a row tone, `DateTime` with a zone, `AudioPlayer`, `MoneyInput`, `WeekScheduleInput`, `PermissionTree`, `TabBar`, `BottomSheet`, `Toast` |
+A fix too: React keeps the props `key` and `ref`, so a primitive's parameter of that name never reached its implementation (EntityPicker's `key`). The runtime and the generated types pass them as `keyOf` and `refOf`.
+
+Not done: `Table` totals as tabs and a row tone, `DateTime` with a zone, `AudioPlayer`, `MoneyInput`, `WeekScheduleInput`, `PermissionTree`, `TabBar`, `BottomSheet`, `Toast` |
 | W3 | Not started |
 
 ## W1

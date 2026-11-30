@@ -1,6 +1,6 @@
 // The primitives of the pilot plans (0028, 0031, 0032): machine states,
 // countdowns, numbers, charts, timelines and files.
-import { Button as AButton, Flex, Image, Input, Space, Statistic, Steps, Tag as ATag, Timeline as ATimeline, Typography } from "antd";
+import { AutoComplete, Button as AButton, Flex, Image, Input, Space, Statistic, Steps, Tag as ATag, Timeline as ATimeline, Typography } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { useLabel, useScreen, useT, type FileValue, type Page, type RowItem } from "@tycheg/reasonr-runtime";
 
@@ -214,5 +214,32 @@ function PhoneInput({ value, onChange, error, rr }: Any) {
   );
 }
 
+/**
+ * SuggestInput is a text input with suggestions from a query or an external
+ * system's query (plan 0026): a chosen suggestion sets its key, and typed
+ * text stays the value when nothing is chosen.
+ */
+function SuggestInput(p: Any) {
+  const [options, setOptions] = useState<{ value: string; label: string }[]>([]);
+  const seq = useRef(0);
+  const search = async (text: string) => {
+    const n = ++seq.current;
+    if (!text.trim()) {
+      setOptions([]);
+      return;
+    }
+    try {
+      const rows = ((await p.suggest(text)) ?? []) as Any[];
+      if (n === seq.current) setOptions(rows.map((r) => ({ value: String(p.keyOf(r)), label: String(p.label(r)) })));
+    } catch {
+      if (n === seq.current) setOptions([]);
+    }
+  };
+  return (
+    <AutoComplete {...p.rr.root} style={{ minWidth: 280 }} value={(p.value as string) ?? ""} options={options}
+      status={p.error ? "error" : undefined} onSearch={(t) => void search(t)} onChange={(v) => p.onChange(v || undefined)} />
+  );
+}
+
 /** The primitives of this file by their names in std/ui.rr. */
-export const more = { StateBadge, Stepper, Countdown, KpiTile, Chart, Timeline, FileLink, Gallery, FileInput, PhoneInput };
+export const more = { StateBadge, Stepper, Countdown, KpiTile, Chart, Timeline, FileLink, Gallery, FileInput, PhoneInput, SuggestInput };

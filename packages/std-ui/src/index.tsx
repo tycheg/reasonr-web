@@ -299,7 +299,7 @@ function EntityPicker(p: Any) {
       notFoundContent={null}
       onSearch={async (text: string) => {
         const rows = ((await p.search(text)) ?? []) as Any[];
-        setOptions(rows.map((r) => ({ value: String(p.key(r)), label: String(p.label(r)) })));
+        setOptions(rows.map((r) => ({ value: String(p.keyOf(r)), label: String(p.label(r)) })));
       }}
       onChange={p.onChange}
     />
