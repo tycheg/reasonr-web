@@ -8,6 +8,23 @@ export class ApiError extends Error {
   }
 }
 
+/** A stored file: the token a command argument takes, and its fields. */
+export interface UploadedFile {
+  file: string;
+  id: string;
+  name: string;
+  media: string;
+  size: number;
+}
+
+/** A file value as queries return it (plan 0028). */
+export interface FileValue {
+  id: string;
+  name: string;
+  media: string;
+  size: number;
+}
+
 export class Api {
   constructor(public base: string, public session: Session | null, public lang?: string) {}
 
@@ -66,6 +83,28 @@ export class Api {
     } catch {
       throw new ApiError(resp.status, text);
     }
+  }
+
+  /**
+   * upload stores a file for a command argument of type file (plan 0028) and
+   * returns its token, which the argument takes, with what the engine stored.
+   */
+  async upload(file: Blob, name: string): Promise<UploadedFile> {
+    const headers: Record<string, string> = { "Content-Type": file.type || "application/octet-stream" };
+    if (this.session) headers["Authorization"] = this.session.authorization;
+    const resp = await fetch(`${this.base}/api/files?name=${enc(name)}`, { method: "POST", headers, body: file });
+    const text = await resp.text();
+    if (!resp.ok) throw new ApiError(resp.status, text);
+    return JSON.parse(text) as UploadedFile;
+  }
+
+  /** download reads a file's content by its id (plan 0028). */
+  async download(id: string): Promise<Blob> {
+    const headers: Record<string, string> = {};
+    if (this.session) headers["Authorization"] = this.session.authorization;
+    const resp = await fetch(`${this.base}/api/files/${enc(id)}`, { headers });
+    if (!resp.ok) throw new ApiError(resp.status, await resp.text());
+    return resp.blob();
   }
 
   /** An actor's notifications over WebSocket: the credentials are in the subprotocol. */

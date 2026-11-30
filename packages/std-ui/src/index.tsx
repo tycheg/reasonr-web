@@ -8,6 +8,8 @@ import {
 import { useState } from "react";
 import { useLabel, useScreen, useT, type Item, type Page, type Registry, type RowItem, type RR } from "@tycheg/reasonr-runtime";
 
+import { more } from "./more";
+
 export { Shell } from "./shell";
 export { UiProvider, useTheme, type Brand, type Mode, type ThemeState } from "./theme";
 
@@ -330,4 +332,5 @@ export const primitives: Registry = {
   Form, Edit, Confirm, Button,
   TextInput, NumberInput, Checkbox, Select, MultiSelect, DateInput, TimeInput, DateTimeInput, DurationInput,
   EntityPicker, Group, ListInput,
+  ...more,
 };

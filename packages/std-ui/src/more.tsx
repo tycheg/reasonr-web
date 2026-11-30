@@ -1,0 +1,218 @@
+// The primitives of the pilot plans (0028, 0031, 0032): machine states,
+// countdowns, numbers, charts, timelines and files.
+import { Button as AButton, Flex, Image, Input, Space, Statistic, Steps, Tag as ATag, Timeline as ATimeline, Typography } from "antd";
+import { useEffect, useRef, useState } from "react";
+import { useLabel, useScreen, useT, type FileValue, type Page, type RowItem } from "@tycheg/reasonr-runtime";
+
+type Any = Record<string, any>;
+
+/** values are an enumeration's values in order, with their captions. */
+function useValues(type: unknown): { value: string; label: string }[] {
+  const env = useScreen();
+  const t = env.view.types?.[String(type ?? "").replace(/\?$/, "")];
+  return (t?.values ?? []).map((v) => ({ value: v, label: t?.labels?.[v] ?? v }));
+}
+
+const tones = ["default", "processing", "warning", "success"];
+
+/** A state's tone: the first state is neutral, the last is done, the ones between are in progress. */
+export function stateTone(i: number, n: number): string {
+  if (i <= 0 || n <= 1) return tones[0];
+  if (i === n - 1) return tones[3];
+  return tones[1];
+}
+
+function StateBadge({ value, type, rr }: Any) {
+  const values = useValues(type);
+  const label = useLabel();
+  if (value === null || value === undefined) return null;
+  const i = values.findIndex((v) => v.value === value);
+  return <ATag {...rr.root} color={stateTone(i, values.length)}>{label(type, value)}</ATag>;
+}
+
+function Stepper({ value, type, rr }: Any) {
+  const values = useValues(type);
+  const current = values.findIndex((v) => v.value === value);
+  return (
+    <div {...rr.root}>
+      <Steps size="small" current={Math.max(current, 0)} items={values.map((v) => ({ title: v.label }))} />
+    </div>
+  );
+}
+
+/** left formats the time to a moment: 1:05:09, 4:59, 0:07. */
+export function left(ms: number): string {
+  const s = Math.max(0, Math.floor(ms / 1000));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = String(s % 60).padStart(2, "0");
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+}
+
+function Countdown({ value, rr }: Any) {
+  const t = useT();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(id);
+  }, []);
+  if (!value) return null;
+  const ms = new Date(String(value)).getTime() - now;
+  return (
+    <Typography.Text {...rr.root} type={ms <= 0 ? "danger" : undefined} style={{ fontVariantNumeric: "tabular-nums" }}>
+      {ms <= 0 ? t("overdue") : left(ms)}
+    </Typography.Text>
+  );
+}
+
+function KpiTile({ value, type, caption, rr }: Any) {
+  const label = useLabel();
+  return (
+    <div {...rr.root} style={{ minWidth: 140 }}>
+      <Statistic title={caption} value={value === null || value === undefined ? "—" : label(type, value)} />
+    </div>
+  );
+}
+
+function rowsOf(data: unknown): Any[] {
+  return (Array.isArray(data) ? data : ((data as Page<Any> | undefined)?.items ?? [])) as Any[];
+}
+
+function Chart(p: Any) {
+  const rows = rowsOf(p.data);
+  const bars = rows.map((r) => ({ label: String(p.label(r)), amount: Number(p.amount(r)) || 0 }));
+  const max = Math.max(1, ...bars.map((b) => b.amount));
+  return (
+    <div {...p.rr.root} style={{ minWidth: 240 }}>
+      {p.caption && <Typography.Text strong>{p.caption}</Typography.Text>}
+      <Flex vertical gap={4} style={{ marginTop: 8 }}>
+        {bars.map((b, i) => (
+          <Flex key={i} gap={8} align="center">
+            <span style={{ width: 120, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.label}</span>
+            <div role="meter" aria-label={b.label} aria-valuenow={b.amount} aria-valuemin={0} aria-valuemax={max}
+              style={{ height: 14, width: `${(b.amount / max) * 100}%`, minWidth: 2, background: "var(--ant-color-primary, #1677ff)", borderRadius: 3 }} />
+            <span style={{ fontVariantNumeric: "tabular-nums" }}>{b.amount}</span>
+          </Flex>
+        ))}
+      </Flex>
+    </div>
+  );
+}
+
+function Timeline(p: Any) {
+  const rows = rowsOf(p.data);
+  const t = useT();
+  return (
+    <div {...p.rr.root}>
+      <ATimeline items={rows.map((row, i) => ({
+        key: i,
+        children: <Space wrap {...p.rr.item(row)}>{((p.children ?? []) as RowItem<Any>[]).map((c) => <span key={c.key}>{c.render(row, i)}</span>)}</Space>,
+      }))} />
+      {p.hasMore && <AButton {...p.rr.more} onClick={p.loadMore}>{t("more")}</AButton>}
+    </div>
+  );
+}
+
+/** size formats a byte count: 512 B, 1.5 KB, 2.3 MB. */
+export function size(n: number): string {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function asFile(v: unknown): FileValue | null {
+  const f = v as FileValue | null;
+  return f && typeof f === "object" && typeof f.id === "string" ? f : null;
+}
+
+/** useObjectURL reads a file's content with the session and gives it a URL. */
+function useObjectURL(f: FileValue | null): string | undefined {
+  const { api } = useScreen();
+  const [url, setUrl] = useState<string>();
+  useEffect(() => {
+    if (!f) return;
+    let u: string | undefined;
+    let live = true;
+    api.download(f.id).then((b) => {
+      u = URL.createObjectURL(b);
+      if (live) setUrl(u);
+    }).catch(() => {});
+    return () => {
+      live = false;
+      if (u) URL.revokeObjectURL(u);
+    };
+  }, [api, f?.id]);
+  return url;
+}
+
+function FileLink({ value, rr }: Any) {
+  const { api } = useScreen();
+  const f = asFile(value);
+  if (!f) return null;
+  const open = async () => {
+    const u = URL.createObjectURL(await api.download(f.id));
+    window.open(u, "_blank", "noopener");
+    setTimeout(() => URL.revokeObjectURL(u), 60_000);
+  };
+  return (
+    <Space {...rr.root}>
+      <AButton type="link" style={{ padding: 0 }} onClick={() => void open()}>{f.name}</AButton>
+      <Typography.Text type="secondary">{size(f.size)}</Typography.Text>
+    </Space>
+  );
+}
+
+function Thumb({ f }: { f: FileValue }) {
+  const url = useObjectURL(f);
+  return url ? <Image width={96} height={96} style={{ objectFit: "cover" }} src={url} alt={f.name} /> : <span>{f.name}</span>;
+}
+
+function Gallery({ value, rr }: Any) {
+  const files = ((value ?? []) as unknown[]).map(asFile).filter((f): f is FileValue => f !== null);
+  return (
+    <Space {...rr.root} wrap>
+      {files.map((f) => (f.media.startsWith("image/") ? <Thumb key={f.id} f={f} /> : <FileLink key={f.id} value={f} rr={{ root: {} }} />))}
+    </Space>
+  );
+}
+
+function FileInput({ value, onChange, error, rr }: Any) {
+  const { api } = useScreen();
+  const t = useT();
+  const input = useRef<HTMLInputElement>(null);
+  const [name, setName] = useState<string>(asFile(value)?.name ?? "");
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const pick = async (file: File | undefined) => {
+    if (!file) return;
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      const up = await api.upload(file, file.name);
+      setName(up.name);
+      onChange(up.file);
+    } catch (e) {
+      setFailed(String((e as Error).message ?? e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Space {...rr.root}>
+      <input ref={input} type="file" hidden onChange={(e) => void pick(e.target.files?.[0])} />
+      <AButton loading={busy} danger={!!error || !!failed} onClick={() => input.current?.click()}>{t("upload")}</AButton>
+      {name && <Typography.Text>{name}</Typography.Text>}
+      {failed && <Typography.Text type="danger">{failed}</Typography.Text>}
+    </Space>
+  );
+}
+
+function PhoneInput({ value, onChange, error, rr }: Any) {
+  return (
+    <Input {...rr.root} type="tel" inputMode="tel" autoComplete="tel" status={error ? "error" : undefined}
+      value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value.replace(/[^\d+()\- ]/g, ""))} />
+  );
+}
+
+/** The primitives of this file by their names in std/ui.rr. */
+export const more = { StateBadge, Stepper, Countdown, KpiTile, Chart, Timeline, FileLink, Gallery, FileInput, PhoneInput };

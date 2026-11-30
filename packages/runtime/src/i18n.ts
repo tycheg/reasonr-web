@@ -28,6 +28,8 @@ const texts: Record<Lang, Record<string, string>> = {
     cancel: "Cancel",
     yes: "Yes",
     no: "No",
+    upload: "Upload",
+    overdue: "Overdue",
   },
   de: {
     signIn: "Anmelden",
@@ -44,6 +46,8 @@ const texts: Record<Lang, Record<string, string>> = {
     cancel: "Abbrechen",
     yes: "Ja",
     no: "Nein",
+    upload: "Hochladen",
+    overdue: "Überfällig",
   },
 };
 

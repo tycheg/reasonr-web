@@ -3,7 +3,16 @@
 | Stage | State |
 |---|---|
 | W1 | Partly done 2026-11-30, see the list below |
-| W2, W3 | Not started |
+| W2 | Partly done 2026-11-30. Declared in the compiler's `std/ui.rr` and implemented in `packages/std-ui/src/more.tsx`, with unit tests in `packages/std-ui/test/more.test.tsx`:
+- `StateBadge` and `Stepper` (plan 0031): the tone and the steps follow the enumeration's order; the taxi example shows an order's status with `StateBadge`;
+- `Countdown` (plan 0031): ticks every second and turns overdue;
+- `KpiTile` and `Chart(label, amount)` (plan 0032): a chart is bars sized by the largest row;
+- `Timeline` (plan 0028): rows with their children, for an aggregate's history;
+- `FileLink`, `Gallery` and `FileInput` (plan 0028): the runtime's `Api.upload` and `Api.download` carry the session, and `file` defaults to them;
+- `PhoneInput`.
+
+Not done: `SuggestInput` (it waits for the app API proxy of external queries, plan 0026), `Table` totals as tabs and a row tone, `DateTime` with a zone, `AudioPlayer`, `MoneyInput`, `WeekScheduleInput`, `PermissionTree`, `TabBar`, `BottomSheet`, `Toast` |
+| W3 | Not started |
 
 ## W1
 

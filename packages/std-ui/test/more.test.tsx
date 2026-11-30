@@ -1,0 +1,114 @@
+// The primitives of the pilot plans: machine states, countdowns, numbers,
+// charts, timelines and files.
+import { act, fireEvent, render, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
+import { primitives } from "@tycheg/reasonr-std-ui";
+import { left, size, stateTone } from "../src/more";
+
+const rr = (name: string) => ({ root: { "data-rr": name }, item: () => ({}), more: {} });
+
+function env(api: Record<string, unknown> = {}): ScreenEnv {
+  return {
+    api,
+    view: { types: { TripStatus: { values: ["booked", "riding", "done"], labels: { riding: "On the way" } } } },
+    registry: primitives, manifest: {}, params: {}, states: {},
+  } as unknown as ScreenEnv;
+}
+
+function show(node: React.ReactNode, e = env()) {
+  return render(<ScreenContext.Provider value={e}>{node}</ScreenContext.Provider>);
+}
+
+afterEach(() => vi.useRealTimers());
+
+describe("machine states", () => {
+  it("a state's tone follows its place", () => {
+    expect([0, 1, 2].map((i) => stateTone(i, 3))).toEqual(["default", "processing", "success"]);
+  });
+
+  it("a badge and a stepper show the state's caption and place", () => {
+    const { StateBadge, Stepper } = primitives;
+    const { container } = show(<>
+      <StateBadge value="riding" type="TripStatus" rr={rr("badge")} />
+      <Stepper value="riding" type="TripStatus" rr={rr("steps")} />
+    </>);
+    expect(container.querySelector('[data-rr="badge"]')!.textContent).toBe("On the way");
+    const steps = container.querySelector('[data-rr="steps"]')!;
+    expect(steps.textContent).toContain("booked");
+    expect(steps.textContent).toContain("On the way");
+    expect(steps.querySelector(".ant-steps-item-process")!.textContent).toContain("On the way");
+  });
+});
+
+describe("countdown", () => {
+  it("formats the time left", () => {
+    expect([left(7_000), left(299_000), left(3_909_000), left(-5)]).toEqual(["0:07", "4:59", "1:05:09", "0:00"]);
+  });
+
+  it("ticks and turns overdue", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-30T10:00:00Z"));
+    const { Countdown } = primitives;
+    const { container } = show(<Countdown value="2026-11-30T10:00:02Z" rr={rr("left")} />);
+    const el = () => container.querySelector('[data-rr="left"]')!.textContent;
+    expect(el()).toBe("0:02");
+    act(() => vi.advanceTimersByTime(3000));
+    expect(el()).toBe("Overdue");
+  });
+});
+
+describe("numbers and charts", () => {
+  it("a tile shows its caption and value; a chart sizes bars by the largest", () => {
+    const { KpiTile, Chart } = primitives;
+    const rows = [{ city: "Austin", rides: 10 }, { city: "Dallas", rides: 5 }];
+    const { container } = show(<>
+      <KpiTile value={1234} type="int" caption="Rides" rr={rr("kpi")} />
+      <Chart data={rows} label={(r: any) => r.city} amount={(r: any) => r.rides} rr={rr("chart")} />
+    </>);
+    expect(container.querySelector('[data-rr="kpi"]')!.textContent).toContain("Rides");
+    expect(container.querySelector('[data-rr="kpi"]')!.textContent).toContain("1,234");
+    const bars = container.querySelectorAll('[data-rr="chart"] [role="meter"]');
+    expect([...bars].map((b) => (b as HTMLElement).style.width)).toEqual(["100%", "50%"]);
+  });
+
+  it("a timeline renders its children per row", () => {
+    const { Timeline } = primitives;
+    const children = [{ key: "name", label: "Name", render: (row: any) => <b>{row.name}</b> }];
+    const { container } = show(<Timeline data={{ items: [{ name: "booked" }, { name: "started" }] }} children={children} rr={rr("tl")} />);
+    expect([...container.querySelectorAll('[data-rr="tl"] b')].map((b) => b.textContent)).toEqual(["booked", "started"]);
+  });
+});
+
+describe("files", () => {
+  it("sizes", () => {
+    expect([size(512), size(1536), size(2.5 * 1024 * 1024)]).toEqual(["512 B", "1.5 KB", "2.5 MB"]);
+  });
+
+  it("an input uploads the file and passes its token", async () => {
+    const upload = vi.fn().mockResolvedValue({ file: "tok", id: "f1", name: "receipt.pdf", media: "application/pdf", size: 3 });
+    const onChange = vi.fn();
+    const { FileInput } = primitives;
+    const { container } = show(<FileInput onChange={onChange} rr={rr("in")} />, env({ upload }));
+    const input = container.querySelector('[data-rr="in"] input[type="file"]')!;
+    const file = new File(["abc"], "receipt.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("tok"));
+    expect(upload).toHaveBeenCalledWith(file, "receipt.pdf");
+    expect(container.querySelector('[data-rr="in"]')!.textContent).toContain("receipt.pdf");
+  });
+
+  it("a link shows the name and size", () => {
+    const { FileLink } = primitives;
+    const { container } = show(<FileLink value={{ id: "f1", name: "a.pdf", media: "application/pdf", size: 2048 }} rr={rr("link")} />);
+    expect(container.querySelector('[data-rr="link"]')!.textContent).toBe("a.pdf2.0 KB");
+  });
+
+  it("a phone input keeps digits and phone signs", () => {
+    const onChange = vi.fn();
+    const { PhoneInput } = primitives;
+    const { container } = show(<PhoneInput value="" onChange={onChange} rr={rr("tel")} />);
+    fireEvent.change(container.querySelector('[data-rr="tel"]')!, { target: { value: "+1 (512) 555-01x9" } });
+    expect(onChange).toHaveBeenCalledWith("+1 (512) 555-019");
+  });
+});
