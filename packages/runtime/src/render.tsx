@@ -5,6 +5,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import type { Api } from "./api";
 import type { Arg, BusinessError, Manifest, Node, NodeState, Notification, Screen, TypeView, Value } from "./types";
+import { formatValue, useLang } from "./i18n";
 
 /** An element of a part or of a primitive's children: a caption and a node. */
 export interface Item {
@@ -77,10 +78,11 @@ export function useScreen(): ScreenEnv {
 /** The caption of an enumeration value, or the value itself. */
 export function useLabel(): (type: string | undefined, value: Value) => string {
   const env = useContext(EnvContext);
+  const { lang } = useLang();
   return (type, value) => {
     const t: TypeView | undefined = type ? env?.view.types?.[baseType(type)] : undefined;
     if (typeof value === "string" && t?.labels?.[value]) return t.labels[value];
-    return value === null || value === undefined ? "" : typeof value === "object" ? JSON.stringify(value) : String(value);
+    return formatValue(type, value, lang);
   };
 }
 

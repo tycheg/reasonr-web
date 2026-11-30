@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, 
 import { Api, ApiError } from "./api";
 import { renderRoot, ScreenView, type Msg, type Registry, type ScreenEnv } from "./render";
 import { loadSession, oidcCallback, oidcLogin, saveSession, testSession, type Session } from "./session";
+import { detectLang, LangContext, saveLang, type Lang } from "./i18n";
 import type { Login, Manifest, Screen, ScreenData, Value } from "./types";
 
 export interface AppProps {
@@ -67,7 +68,9 @@ export function App({ primitives, base = "", shell }: AppProps) {
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const [problem, setProblem] = useState<string>("");
   const [msgs, setMsgs] = useState<Msg[]>([]);
-  const api = useMemo(() => new Api(base, session), [base, session]);
+  const [lang, setLangState] = useState<Lang>(detectLang);
+  const langState = useMemo(() => ({ lang, setLang: (l: Lang) => (saveLang(l), setLangState(l)) }), [lang]);
+  const api = useMemo(() => new Api(base, session, lang), [base, session, lang]);
 
   useEffect(() => {
     new Api(base, null).login().then(setLogin, (e) => setProblem(String(e)));
@@ -130,14 +133,16 @@ export function App({ primitives, base = "", shell }: AppProps) {
   };
   const Shell = shell ?? DefaultShell;
   return (
-    <Shell
-      title={manifest.title}
-      user={session.label}
-      menu={renderRoot(env0)}
-      messages={messages}
-      onLogout={logout}
-      content={screen && <ScreenPage key={screen + JSON.stringify(route.params)} env0={env0} name={screen} params={route.params} after={route.after} />}
-    />
+    <LangContext.Provider value={langState}>
+      <Shell
+        title={manifest.title}
+        user={session.label}
+        menu={renderRoot(env0)}
+        messages={messages}
+        onLogout={logout}
+        content={screen && <ScreenPage key={screen + JSON.stringify(route.params)} env0={env0} name={screen} params={route.params} after={route.after} />}
+      />
+    </LangContext.Provider>
   );
 }
 

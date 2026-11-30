@@ -10,3 +10,8 @@ createRoot(document.getElementById("root")!).render(
     <App primitives={primitives} shell={Shell} />
   </StrictMode>,
 );
+
+// An installable app (plan 0033, §2): the service worker caches the shell.
+if ("serviceWorker" in navigator && location.protocol !== "file:") {
+  void navigator.serviceWorker.register("/ui/sw.js", { scope: "/ui/" }).catch(() => {});
+}

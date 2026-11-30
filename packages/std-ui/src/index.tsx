@@ -3,10 +3,13 @@
 // plugged in by replacing implementations one by one.
 import {
   Button as AButton, Card as ACard, Checkbox as ACheckbox, Descriptions, Flex, Form as AForm, Input, InputNumber,
-  Layout, List as AList, Menu as AMenu, Modal, Select as ASelect, Space, Table as ATable, Tag as ATag, Typography,
+  List as AList, Menu as AMenu, Modal, Select as ASelect, Space, Table as ATable, Tag as ATag, Typography,
 } from "antd";
-import { useState, type ReactNode } from "react";
-import { useLabel, useScreen, type Item, type Page, type Registry, type RowItem, type RR, type ShellProps } from "@tycheg/reasonr-runtime";
+import { useState } from "react";
+import { useLabel, useScreen, useT, type Item, type Page, type Registry, type RowItem, type RR } from "@tycheg/reasonr-runtime";
+
+export { Shell } from "./shell";
+export { UiProvider, useTheme, type Brand, type Mode, type ThemeState } from "./theme";
 
 type Any = Record<string, any>;
 
@@ -80,6 +83,7 @@ function Actions({ list, row, i }: { list?: RowItem<Any>[]; row: Any; i: number 
 
 function Table(p: Any) {
   const rows = rowsOf(p.data);
+  const t = useT();
   const columns: Any[] = ((p.columns ?? []) as RowItem<Any>[]).map((c) => ({
     key: c.key, title: c.label, render: (_: unknown, row: Any, i: number) => c.render(row, i),
   }));
@@ -96,15 +100,17 @@ function Table(p: Any) {
         columns={columns}
         dataSource={rows}
         pagination={false}
+        scroll={{ x: "max-content" }}
         onRow={(row) => ({ ...p.rr.item(row), onClick: () => p.onOpen?.(row), style: p.onOpen ? { cursor: "pointer" } : undefined })}
       />
-      {p.hasMore && <AButton style={{ marginTop: 8 }} {...p.rr.more} onClick={p.loadMore}>More</AButton>}
+      {p.hasMore && <AButton style={{ marginTop: 8 }} {...p.rr.more} onClick={p.loadMore}>{t("more")}</AButton>}
     </div>
   );
 }
 
 function List(p: Any) {
   const rows = rowsOf(p.data);
+  const t = useT();
   return (
     <div {...p.rr.root}>
       <Filters filters={p.filters} />
@@ -118,7 +124,7 @@ function List(p: Any) {
           </AList.Item>
         )}
       />
-      {p.hasMore && <AButton style={{ marginTop: 8 }} {...p.rr.more} onClick={p.loadMore}>More</AButton>}
+      {p.hasMore && <AButton style={{ marginTop: 8 }} {...p.rr.more} onClick={p.loadMore}>{t("more")}</AButton>}
     </div>
   );
 }
@@ -150,7 +156,8 @@ function Tag({ value, type, rr }: Any) {
 }
 
 function DateTime({ value, rr }: Any) {
-  return <span {...rr.root}>{value ? new Date(String(value)).toLocaleString() : ""}</span>;
+  const label = useLabel();
+  return <span {...rr.root}>{label("timestamp", value)}</span>;
 }
 
 function Fields({ children, rr }: Any) {
@@ -312,30 +319,6 @@ function ListInput({ value, onChange, type, rr }: Any) {
   return (
     <Input.TextArea {...rr.root} value={value === undefined ? "" : JSON.stringify(value)}
       onChange={(e) => { try { onChange(JSON.parse(e.target.value)); } catch { /* the input is not finished */ } }} />
-  );
-}
-
-// ---------------------------------------------------------------------------
-// The app shell
-
-export function Shell({ title, user, menu, messages, content, onLogout }: ShellProps) {
-  return (
-    <Layout style={{ minHeight: "100vh" }}>
-      <Layout.Sider theme="light" width={220} style={{ borderRight: "1px solid #f0f0f0" }}>
-        <Typography.Title level={5} style={{ padding: "16px 24px 0" }}>{title}</Typography.Title>
-        {menu}
-      </Layout.Sider>
-      <Layout>
-        <Layout.Header style={{ background: "#fff", display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12 }}>
-          <span data-rr="user">{user}</span>
-          <AButton onClick={onLogout}>Sign out</AButton>
-        </Layout.Header>
-        <Layout.Content style={{ padding: 24 }}>
-          {messages}
-          {content as ReactNode}
-        </Layout.Content>
-      </Layout>
-    </Layout>
   );
 }
 

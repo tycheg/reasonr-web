@@ -5,4 +5,5 @@ export { App, type AppProps, type ShellProps } from "./App";
 export { Api, ApiError, wsCredentials } from "./api";
 export { Auto, ScreenContext, useLabel, useScreen, type Attrs, type Item, type Msg, type Registry, type RowItem, type RR, type ScreenEnv } from "./render";
 export { testSession, type Session } from "./session";
+export { detectLang, formatValue, LangContext, languages, locale, saveLang, useLang, useT, type Lang, type LangState } from "./i18n";
 export type * from "./types";

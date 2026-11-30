@@ -1,0 +1,139 @@
+// Languages and formats (plan 0033, §3): English by default, German as a
+// translation. The user's choice is kept in the browser; the app API answers
+// in the language it is asked for (Accept-Language). Dates, numbers and money
+// follow the language through Intl.
+import { createContext, useContext } from "react";
+import type { Value } from "./types";
+
+/** The languages the runtime and the standard catalog have texts for. */
+export const languages = ["en", "de"] as const;
+export type Lang = (typeof languages)[number];
+
+const storeKey = "reasonr.lang";
+
+/** The runtime's and the catalog's own texts. */
+const texts: Record<Lang, Record<string, string>> = {
+  en: {
+    signIn: "Sign in",
+    signOut: "Sign out",
+    more: "More",
+    loading: "Loading…",
+    language: "Language",
+    theme: "Theme",
+    light: "Light",
+    dark: "Dark",
+    system: "System",
+    menu: "Menu",
+    save: "Save",
+    cancel: "Cancel",
+    yes: "Yes",
+    no: "No",
+  },
+  de: {
+    signIn: "Anmelden",
+    signOut: "Abmelden",
+    more: "Mehr",
+    loading: "Wird geladen…",
+    language: "Sprache",
+    theme: "Design",
+    light: "Hell",
+    dark: "Dunkel",
+    system: "System",
+    menu: "Menü",
+    save: "Speichern",
+    cancel: "Abbrechen",
+    yes: "Ja",
+    no: "Nein",
+  },
+};
+
+/** detectLang is the saved choice, then the browser's language, then English. */
+export function detectLang(): Lang {
+  try {
+    const saved = localStorage.getItem(storeKey);
+    if (saved && (languages as readonly string[]).includes(saved)) return saved as Lang;
+  } catch {
+    // storage is unavailable
+  }
+  const nav = typeof navigator !== "undefined" ? navigator.language.slice(0, 2).toLowerCase() : "en";
+  return (languages as readonly string[]).includes(nav) ? (nav as Lang) : "en";
+}
+
+/** saveLang keeps the user's choice. */
+export function saveLang(l: Lang) {
+  try {
+    localStorage.setItem(storeKey, l);
+  } catch {
+    // storage is unavailable
+  }
+}
+
+export interface LangState {
+  lang: Lang;
+  setLang(l: Lang): void;
+}
+
+export const LangContext = createContext<LangState>({ lang: "en", setLang: () => {} });
+
+/** useLang is the current language and its setter. */
+export function useLang(): LangState {
+  return useContext(LangContext);
+}
+
+/** useT translates the runtime's and the catalog's own texts. */
+export function useT(): (key: string) => string {
+  const { lang } = useLang();
+  return (key) => texts[lang][key] ?? texts.en[key] ?? key;
+}
+
+const locales: Record<Lang, string> = { en: "en-US", de: "de-DE" };
+
+/** locale is the Intl locale of a language. */
+export function locale(l: Lang): string {
+  return locales[l];
+}
+
+function isMoney(v: unknown): v is { amount: string | number; currency: string } {
+  return typeof v === "object" && v !== null && "amount" in v && "currency" in v &&
+    typeof (v as { currency: unknown }).currency === "string";
+}
+
+/**
+ * formatValue formats a value by its ReasonR type for display: dates,
+ * timestamps, numbers and money (a value with amount and currency) by the
+ * language; other objects as JSON.
+ */
+export function formatValue(type: string | undefined, value: Value, lang: Lang): string {
+  if (value === null || value === undefined) return "";
+  const loc = locale(lang);
+  const t = (type ?? "").replace(/\?$/, "");
+  if (isMoney(value)) {
+    const n = Number(value.amount);
+    try {
+      return new Intl.NumberFormat(loc, { style: "currency", currency: value.currency.toUpperCase() }).format(n);
+    } catch {
+      return `${new Intl.NumberFormat(loc).format(n)} ${value.currency}`;
+    }
+  }
+  if (typeof value === "string") {
+    if (t === "timestamp") {
+      const d = new Date(value);
+      return isNaN(d.getTime()) ? value : new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeStyle: "short" }).format(d);
+    }
+    if (t === "date") {
+      const d = new Date(value + "T00:00:00Z");
+      return isNaN(d.getTime()) ? value : new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeZone: "UTC" }).format(d);
+    }
+    if (t === "decimal" && value.trim() !== "" && !isNaN(Number(value))) {
+      return new Intl.NumberFormat(loc, { maximumFractionDigits: 20 }).format(Number(value));
+    }
+    return value;
+  }
+  if (typeof value === "number") {
+    return new Intl.NumberFormat(loc, { maximumFractionDigits: 20 }).format(value);
+  }
+  if (typeof value === "boolean") {
+    return texts[lang][value ? "yes" : "no"];
+  }
+  return JSON.stringify(value);
+}
