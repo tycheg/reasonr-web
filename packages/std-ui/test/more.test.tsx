@@ -88,6 +88,30 @@ describe("tables", () => {
     const tags = [...container.querySelectorAll('[data-rr="totals"] .ant-tag')].map((x) => x.textContent);
     expect(tags).toEqual(["booked 5", "On the way 1", "done 2"]);
   });
+
+  it("totals are tabs that filter by their value when the query has that filter", () => {
+    const { Table } = primitives;
+    const page = { items: [], next: null, totals: { done: 2, booked: 5 } };
+    let value: unknown = "booked";
+    const set = vi.fn((_: string, v: unknown) => { value = v; return true; });
+    const filter = { has: (t: string) => t === "TripStatus", get: () => value, set };
+    const { container, rerender } = show(<Table data={page} columns={[]} filter={filter} rr={rr("tbl")} />);
+    const tab = (k: string) => container.querySelector(`[data-rr-total="${k}"]`)!;
+    expect(tab("booked").className).toContain("checked");
+    fireEvent.click(tab("done"));
+    expect(set).toHaveBeenLastCalledWith("TripStatus", "done");
+    rerender(<ScreenContext.Provider value={env()}><Table data={page} columns={[]} filter={filter} rr={rr("tbl")} /></ScreenContext.Provider>);
+    fireEvent.click(tab("done"));
+    expect(set).toHaveBeenLastCalledWith("TripStatus", undefined);
+  });
+
+  it("an empty optional text filter is none", () => {
+    const { TextInput } = primitives;
+    const onChange = vi.fn();
+    const { container } = show(<TextInput value="x" type="string?" onChange={onChange} rr={rr("f")} />);
+    fireEvent.change(container.querySelector("input")!, { target: { value: "" } });
+    expect(onChange).toHaveBeenLastCalledWith(undefined);
+  });
 });
 
 describe("files", () => {

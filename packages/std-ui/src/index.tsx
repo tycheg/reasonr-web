@@ -83,18 +83,37 @@ function Actions({ list, row, i }: { list?: RowItem<Any>[]; row: Any; i: number 
   );
 }
 
-/** Totals shows the counts of a page by an enumeration's values (plan 0026), in the enumeration's order. */
-function Totals({ totals }: { totals?: Record<string, number> }) {
+/** The filter of a query node by an enumeration (the runtime's QueryNode). */
+interface EnumFilter {
+  has(type: string): boolean;
+  get(type: string): unknown;
+  set(type: string, value: unknown): boolean;
+}
+
+/**
+ * Totals shows the counts of a page by an enumeration's values (plan 0026),
+ * in the enumeration's order. When the query has a filter of that
+ * enumeration, the totals are tabs: a click filters by the value, and
+ * another click on it clears the filter.
+ */
+function Totals({ totals, filter }: { totals?: Record<string, number>; filter?: EnumFilter }) {
   const env = useScreen();
   if (!totals || Object.keys(totals).length === 0) return null;
   const keys = Object.keys(totals);
-  const t = Object.values(env.view.types ?? {}).find((v) => v.values && keys.every((k) => v.values!.includes(k)));
+  const [name, t] = Object.entries(env.view.types ?? {}).find(([, v]) => v.values && keys.every((k) => v.values!.includes(k))) ?? ["", undefined];
   const order = t?.values ?? keys;
+  const current = name && filter ? filter.get(name) : undefined;
+  const tabs = !!name && !!filter?.has(name);
   return (
     <Space wrap style={{ marginBottom: 8 }} data-rr="totals">
-      {order.filter((k) => k in totals).map((k) => (
-        <ATag key={k}>{t?.labels?.[k] ?? k} <b>{totals[k]}</b></ATag>
-      ))}
+      {order.filter((k) => k in totals).map((k) => {
+        const caption = <>{t?.labels?.[k] ?? k} <b>{totals[k]}</b></>;
+        if (!tabs) return <ATag key={k}>{caption}</ATag>;
+        return (
+          <ATag.CheckableTag key={k} checked={current === k} data-rr-total={k}
+            onChange={() => filter!.set(name, current === k ? undefined : k)}>{caption}</ATag.CheckableTag>
+        );
+      })}
     </Space>
   );
 }
@@ -111,7 +130,7 @@ function Table(p: Any) {
   return (
     <div {...p.rr.root}>
       <Filters filters={p.filters} />
-      <Totals totals={(p.data as Page<Any> | undefined)?.totals} />
+      <Totals totals={(p.data as Page<Any> | undefined)?.totals} filter={p.filter} />
       <ATable
         size="small"
         rowKey="$key"
@@ -255,8 +274,12 @@ function Button(p: Any) {
 // ---------------------------------------------------------------------------
 // Input
 
-function TextInput({ value, onChange, error, rr }: Any) {
-  return <Input {...rr.root} status={error ? "error" : undefined} value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value)} />;
+/** optional reports whether an input's type is T?: an empty one gives none. */
+const optional = (type: unknown) => /\?$/.test(String(type ?? ""));
+
+function TextInput({ value, onChange, error, type, rr }: Any) {
+  return <Input {...rr.root} status={error ? "error" : undefined} value={(value as string) ?? ""}
+    onChange={(e) => onChange(e.target.value === "" && optional(type) ? undefined : e.target.value)} />;
 }
 
 function NumberInput({ value, onChange, type, rr }: Any) {
@@ -267,7 +290,13 @@ function NumberInput({ value, onChange, type, rr }: Any) {
   );
 }
 
-function Checkbox({ value, onChange, rr }: Any) {
+function Checkbox({ value, onChange, type, rr }: Any) {
+  const t = useT();
+  if (optional(type)) {
+    // bool?: yes, no or either, as a filter is
+    return <ASelect {...rr.root} style={{ minWidth: 120 }} value={value as boolean | undefined} allowClear onChange={onChange}
+      options={[{ value: true, label: t("yes") }, { value: false, label: t("no") }]} />;
+  }
   return <ACheckbox {...rr.root} checked={!!value} onChange={(e) => onChange(e.target.checked)} />;
 }
 

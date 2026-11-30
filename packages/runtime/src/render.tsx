@@ -427,6 +427,22 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   // New filter values come as an argument: the form state updates only at
   // the next render.
   filters.onChange = (values) => void refetch(null, false, values);
+  // The filter by an enumeration, for totals shown as tabs (plan 0026): the
+  // input argument of that type.
+  const inputOf = (type: string) => (n.bind?.args ?? []).find((a) => a.input && (a.type === type || a.type === type + "?"));
+  const filter = {
+    has: (type: string) => !!inputOf(type),
+    get: (type: string) => {
+      const a = inputOf(type);
+      return a ? (filters.values[a.name] ?? a.value) : undefined;
+    },
+    set: (type: string, v: Value | undefined) => {
+      const a = inputOf(type);
+      if (!a) return false;
+      filters.set([a.name], v as Value);
+      return true;
+    },
+  };
   const inner: Scope = { ...s, data: new Map(s.data).set(n.id, data), value: page ? undefined : data, place: n.place, form: filters, path: [] };
   const local: ScreenEnv = { ...env, states: { ...env.states, [String(n.id)]: { ...st, rows } } };
   const next = page ? (data as { next?: string | null } | undefined)?.next : null;
@@ -441,7 +457,7 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
           env={local}
           n={n}
           s={inner}
-          extra={{ data, loading, hasMore: !!next, loadMore: () => next && void refetch(next, true), errors }}
+          extra={{ data, loading, hasMore: !!next, loadMore: () => next && void refetch(next, true), errors, filter }}
         />
       </div>
     </EnvContext.Provider>
