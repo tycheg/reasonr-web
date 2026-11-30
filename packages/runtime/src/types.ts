@@ -128,6 +128,14 @@ export interface Manifest {
   features?: string[];
   /** The visibility of the app's layout nodes for the user: access and if conditions. */
   states?: Record<string, NodeState>;
+  /** The tile source of Map primitives (plan 0033); absent — the runtime's default. */
+  map?: MapTiles;
+}
+
+/** A raster tile source: a URL template with {z}, {x} and {y}, and its attribution. */
+export interface MapTiles {
+  tiles: string;
+  attribution?: string;
 }
 
 /** The state of a node in the screen data. */

@@ -5,7 +5,7 @@ import {
   Button as AButton, Card as ACard, Checkbox as ACheckbox, Descriptions, Flex, Form as AForm, Input, InputNumber,
   List as AList, Menu as AMenu, Modal, Select as ASelect, Space, Table as ATable, Tag as ATag, Typography,
 } from "antd";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { useLabel, useScreen, useT, type Item, type Page, type Registry, type RowItem, type RR } from "@tycheg/reasonr-runtime";
 
 import { more } from "./more";
@@ -324,6 +324,17 @@ function ListInput({ value, onChange, type, rr }: Any) {
   );
 }
 
+// The map loads MapLibre only on a screen that shows one.
+const LazyMap = lazy(() => import("./map").then((m) => ({ default: m.Map })));
+
+function Map(p: Any) {
+  return (
+    <Suspense fallback={<div style={{ height: 360 }} />}>
+      <LazyMap {...p} />
+    </Suspense>
+  );
+}
+
 /** The standard catalog implementations by the primitive names of std/ui.rr. */
 export const primitives: Registry = {
   Menu, Tabs, Link, Toolbar, Row, Stack, Section,
@@ -333,4 +344,5 @@ export const primitives: Registry = {
   TextInput, NumberInput, Checkbox, Select, MultiSelect, DateInput, TimeInput, DateTimeInput, DurationInput,
   EntityPicker, Group, ListInput,
   ...more,
+  Map,
 };

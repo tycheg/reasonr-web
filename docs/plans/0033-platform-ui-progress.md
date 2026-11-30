@@ -15,7 +15,7 @@
 A fix too: React keeps the props `key` and `ref`, so a primitive's parameter of that name never reached its implementation (EntityPicker's `key`). The runtime and the generated types pass them as `keyOf` and `refOf`.
 
 Not done: `Table` totals as tabs and a row tone, `DateTime` with a zone, `AudioPlayer`, `MoneyInput`, `WeekScheduleInput`, `PermissionTree`, `TabBar`, `BottomSheet`, `Toast` |
-| W3 | Not started |
+| W3 | Partly done 2026-11-30. `Map(lat, lon, label)` in the compiler's `std/ui.rr`, on MapLibre GL (`packages/std-ui/src/map.tsx`): a marker per row with a position, a caption in a popup, the bounds fitted to the rows, `live` and `open`. The tiles come from the manifest's `map` (`ingress[].ui.map: {tiles, attribution}` in `engine.yaml`), OpenStreetMap's by default. MapLibre loads lazily, only on a screen with a map, so the main bundle stays as it was. Unit tests replace MapLibre, since jsdom has no WebGL. Not done: routes, polygons, clusters, H3 cell layers, `PolygonEditor`, and a map in the taxi example, whose drivers have no position |
 
 ## W1
 
