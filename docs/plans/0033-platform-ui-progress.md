@@ -16,8 +16,16 @@ A fix too: React keeps the props `key` and `ref`, so a primitive's parameter of 
 
 A table shows a page's totals (`.totals(field)`) above its rows, in the enumeration's order with captions.
 
-Not done: the totals as tabs that filter, a row tone, `DateTime` with a zone, `AudioPlayer`, `MoneyInput`, `WeekScheduleInput`, `PermissionTree`, `TabBar`, `BottomSheet`, `Toast` |
-| W3 | Partly done 2026-11-30. `Map(lat, lon, label)` in the compiler's `std/ui.rr`, on MapLibre GL (`packages/std-ui/src/map.tsx`): a marker per row with a position, a caption in a popup, the bounds fitted to the rows, `live` and `open`. The tiles come from the manifest's `map` (`ingress[].ui.map: {tiles, attribution}` in `engine.yaml`), OpenStreetMap's by default. MapLibre loads lazily, only on a screen with a map, so the main bundle stays as it was. Unit tests replace MapLibre, since jsdom has no WebGL. Not done: routes, polygons, clusters, H3 cell layers, `PolygonEditor`, and a map in the taxi example, whose drivers have no position |
+Done 2026-12-01 (`packages/std-ui/src/inputs.tsx`, tests in `test/geo.test.tsx`):
+- totals are tabs that filter when the query has a filter of their enumeration (plan 0026);
+- `Table(tone: field)` colors a row's left edge by an enumeration's value, as `StateBadge` tones it;
+- `DateTime(zone: "Europe/Berlin")` shows a timestamp in a zone with the zone's name;
+- `AudioPlayer` loads an audio file on the first play;
+- `MoneyInput(currency: "EUR")` gives a decimal with the currency's decimals and sign;
+- `WeekScheduleInput` edits rows with the fields day, from and to;
+- `PermissionTree` edits a `set<Permission>` as a tree by context and type, with the model's groups first; the manifest carries the permissions;
+- on a phone the menu is a tab bar at the bottom (`TabBar`), a dialog is a bottom sheet (`BottomSheet`), and messages are toasts at the top right on any screen (`Toast`). They are the shell's and the catalog's behavior, not primitives of their own |
+| W3 | Partly done 2026-11-30. `Map(lat, lon, label)` in the compiler's `std/ui.rr`, on MapLibre GL (`packages/std-ui/src/map.tsx`): a marker per row with a position, a caption in a popup, the bounds fitted to the rows, `live` and `open`. The tiles come from the manifest's `map` (`ingress[].ui.map: {tiles, attribution}` in `engine.yaml`), OpenStreetMap's by default. MapLibre loads lazily, only on a screen with a map, so the main bundle stays as it was. Unit tests replace MapLibre, since jsdom has no WebGL. Done 2026-12-01 (`packages/std-ui/src/geo.tsx`, lazy like `Map`): `Map(cluster: true)` groups nearby markers by screen cells and zooms in on a click; `RouteMap(lats, lons)` draws a row's route as a line, `ZoneMap(lats, lons)` its polygon, and `CellMap(cell, amount)` H3 cells shaded by an amount, with `h3-js` for the cells' boundaries; `PolygonEditor` draws a polygon by clicks and dragged points into a value with the fields lats and lons. Not done: a map in the taxi example, whose drivers have no position |
 
 ## W1
 

@@ -1,8 +1,10 @@
-// The app shell (plan 0033, §1.4): a sidebar on wide screens, a header with
-// a menu drawer on phones, the user menu with the language and the theme.
-import { Button, Drawer, Dropdown, Grid, Layout, Typography, theme as antTheme } from "antd";
-import { useState, type ReactNode } from "react";
+// The app shell (plan 0033, §1.4): a sidebar on wide screens, a header and
+// a tab bar on phones, the user menu with the language and the theme, and
+// messages as toasts.
+import { Button, Dropdown, Grid, Layout, Typography, theme as antTheme } from "antd";
+import { type ReactNode } from "react";
 import { languages, useLang, useT, type ShellProps } from "@tycheg/reasonr-runtime";
+import { MenuMode } from "./menu";
 import { UiProvider, useTheme, type Mode } from "./theme";
 
 const langNames: Record<string, string> = { en: "English", de: "Deutsch" };
@@ -19,7 +21,6 @@ export function Shell(props: ShellProps) {
 function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
   const screens = Grid.useBreakpoint();
   const phone = !screens.md;
-  const [open, setOpen] = useState(false);
   const { token } = antTheme.useToken();
   const t = useT();
   const { lang, setLang } = useLang();
@@ -44,7 +45,6 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
         display: "flex", alignItems: "center", gap: 12, padding: phone ? "0 12px" : "0 24px", position: "sticky", top: 0, zIndex: 10,
       }}
     >
-      {phone && <Button data-rr="shell:menu" aria-label={t("menu")} onClick={() => setOpen(true)}>☰</Button>}
       {phone && <Typography.Text strong style={{ flex: 1 }} ellipsis>{title}</Typography.Text>}
       {!phone && <span style={{ flex: 1 }} />}
       <Dropdown menu={userMenu} trigger={["click"]}>
@@ -53,20 +53,31 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
       <Button data-rr="shell:logout" onClick={onLogout} style={phone ? { display: "none" } : undefined}>{t("signOut")}</Button>
     </Layout.Header>
   );
-  const body = (
-    <Layout.Content style={{ padding: phone ? 12 : 24, maxWidth: 1400, width: "100%", margin: "0 auto" }}>
+  // Messages and notifications are toasts at the top right (plan 0033).
+  const toasts = (
+    <div data-rr="toasts" style={{ position: "fixed", top: phone ? 60 : 72, right: 16, left: phone ? 16 : undefined, zIndex: 1000,
+      display: "flex", flexDirection: "column", gap: 8, maxWidth: 360, pointerEvents: "none" }}>
+      <style>{`[data-rr="toasts"] [data-rr="messages"] > div { background: ${token.colorBgElevated}; box-shadow: ${token.boxShadowSecondary};
+        border-radius: ${token.borderRadiusLG}px; padding: 10px 14px; margin-bottom: 8px; pointer-events: auto; }`}</style>
       {messages}
+    </div>
+  );
+  const body = (
+    <Layout.Content style={{ padding: phone ? 12 : 24, paddingBottom: phone ? 72 : 24, maxWidth: 1400, width: "100%", margin: "0 auto" }}>
       {content as ReactNode}
     </Layout.Content>
   );
   if (phone) {
+    // On a phone the menu is a tab bar at the bottom (plan 0033).
     return (
       <Layout style={{ minHeight: "100vh" }}>
         {header}
-        <Drawer placement="left" open={open} onClose={() => setOpen(false)} title={title} width={280} styles={{ body: { padding: 0 } }}>
-          <div onClick={() => setOpen(false)}>{menu}</div>
-        </Drawer>
+        {toasts}
         {body}
+        <nav data-rr="tabbar" style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 20, background: token.colorBgContainer,
+          borderTop: `1px solid ${token.colorBorderSecondary}`, paddingBottom: "env(safe-area-inset-bottom)" }}>
+          <MenuMode.Provider value="horizontal">{menu}</MenuMode.Provider>
+        </nav>
       </Layout>
     );
   }
@@ -78,6 +89,7 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
       </Layout.Sider>
       <Layout>
         {header}
+        {toasts}
         {body}
       </Layout>
     </Layout>

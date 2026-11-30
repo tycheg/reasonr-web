@@ -3,12 +3,14 @@
 // plugged in by replacing implementations one by one.
 import {
   Button as AButton, Card as ACard, Checkbox as ACheckbox, Descriptions, Flex, Form as AForm, Input, InputNumber,
-  List as AList, Menu as AMenu, Modal, Select as ASelect, Space, Table as ATable, Tag as ATag, Typography,
+  Drawer, Grid, List as AList, Menu as AMenu, Modal, Select as ASelect, Space, Table as ATable, Tag as ATag, theme as antTheme, Typography,
 } from "antd";
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useContext, useState } from "react";
 import { useLabel, useScreen, useT, type Item, type Page, type Registry, type RowItem, type RR } from "@tycheg/reasonr-runtime";
 
-import { more } from "./more";
+import { inputs } from "./inputs";
+import { MenuMode } from "./menu";
+import { more, stateTone } from "./more";
 
 export { Shell } from "./shell";
 export { UiProvider, useTheme, type Brand, type Mode, type ThemeState } from "./theme";
@@ -21,7 +23,9 @@ const items = (list?: Item[]) => (list ?? []).map((it) => <span key={it.key}>{it
 // Navigation and layout
 
 function Menu({ children }: { children?: Item[] }) {
-  return <AMenu mode="inline" selectable={false} items={(children ?? []).map((it) => ({ key: it.key, label: it.node }))} />;
+  const mode = useContext(MenuMode);
+  return <AMenu mode={mode} selectable={false} items={(children ?? []).map((it) => ({ key: it.key, label: it.node }))}
+    style={mode === "horizontal" ? { justifyContent: "center", borderBottom: 0 } : undefined} />;
 }
 
 function Tabs({ children }: { children?: Item[] }) {
@@ -118,6 +122,24 @@ function Totals({ totals, filter }: { totals?: Record<string, number>; filter?: 
   );
 }
 
+/**
+ * useRowTone colors a row by a value (plan 0033): an enumeration's value by
+ * its place, as StateBadge does, as a bar on the row's left edge.
+ */
+function useRowTone(tone?: (row: Any) => unknown): (row: Any) => string | undefined {
+  const env = useScreen();
+  const { token } = antTheme.useToken();
+  if (!tone) return () => undefined;
+  const colors: Record<string, string> = { default: token.colorBorder, processing: token.colorPrimary, warning: token.colorWarning, success: token.colorSuccess };
+  return (row) => {
+    const v = tone(row);
+    if (v === null || v === undefined || v === "") return undefined;
+    const t = Object.values(env.view.types ?? {}).find((x) => x.values?.includes(String(v)));
+    const i = t?.values?.indexOf(String(v)) ?? 0;
+    return `inset 3px 0 0 ${colors[stateTone(i, t?.values?.length ?? 1)]}`;
+  };
+}
+
 function Table(p: Any) {
   const rows = rowsOf(p.data);
   const t = useT();
@@ -127,6 +149,7 @@ function Table(p: Any) {
   if (p.rowActions?.length) {
     columns.push({ key: "$actions", title: "", render: (_: unknown, row: Any, i: number) => <Actions list={p.rowActions} row={row} i={i} /> });
   }
+  const tone = useRowTone(p.tone);
   return (
     <div {...p.rr.root}>
       <Filters filters={p.filters} />
@@ -139,7 +162,8 @@ function Table(p: Any) {
         dataSource={rows}
         pagination={false}
         scroll={{ x: "max-content" }}
-        onRow={(row) => ({ ...p.rr.item(row), onClick: () => p.onOpen?.(row), style: p.onOpen ? { cursor: "pointer" } : undefined })}
+        onRow={(row) => ({ ...p.rr.item(row), onClick: () => p.onOpen?.(row),
+          style: { cursor: p.onOpen ? "pointer" : undefined, boxShadow: tone(row) } })}
       />
       {p.hasMore && <AButton style={{ marginTop: 8 }} {...p.rr.more} onClick={p.loadMore}>{t("more")}</AButton>}
     </div>
@@ -193,8 +217,14 @@ function Tag({ value, type, rr }: Any) {
   return <ATag {...rr.root}>{label(type, value)}</ATag>;
 }
 
-function DateTime({ value, rr }: Any) {
+function DateTime({ value, zone, rr }: Any) {
   const label = useLabel();
+  const { manifest } = useScreen();
+  if (zone && value) {
+    // A time zone of the record, such as the city's: the zone's name follows the time.
+    const fmt = new Intl.DateTimeFormat(manifest?.lang || undefined, { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit", timeZone: String(zone), timeZoneName: "short" });
+    return <span {...rr.root}>{fmt.format(new Date(String(value)))}</span>;
+  }
   return <span {...rr.root}>{label("timestamp", value)}</span>;
 }
 
@@ -238,19 +268,26 @@ function Form(p: Any) {
   );
 }
 
-/** A button with a form in a dialog: Edit and Confirm. */
+/** A button with a form in a dialog: Edit and Confirm. On a phone the dialog is a bottom sheet. */
 function Dialog(p: Any & { danger?: boolean }) {
   const [open, setOpen] = useState(false);
+  const phone = !Grid.useBreakpoint().md;
   const fields = (p.children ?? []) as Item[];
+  const footer = <AButton type="primary" danger={p.danger} loading={p.busy} {...p.rr.submit}
+    onClick={async () => { if (await p.submit()) setOpen(false); }}>{p.danger ? "Confirm" : "Save"}</AButton>;
+  const body = <>
+    {fields.length > 0 && <Fieldset>{fields}</Fieldset>}
+    <Errors errors={p.errors} />
+  </>;
   return (
     <span {...p.rr.root}>
       <AButton danger={p.danger} {...p.rr.open} onClick={() => setOpen(true)}>{p.caption}</AButton>
-      <Modal open={open} title={p.caption} onCancel={() => setOpen(false)} destroyOnHidden
-        footer={<AButton type="primary" danger={p.danger} loading={p.busy} {...p.rr.submit}
-          onClick={async () => { if (await p.submit()) setOpen(false); }}>{p.danger ? "Confirm" : "Save"}</AButton>}>
-        {fields.length > 0 && <Fieldset>{fields}</Fieldset>}
-        <Errors errors={p.errors} />
-      </Modal>
+      {phone ? (
+        <Drawer open={open} title={p.caption} placement="bottom" height="auto" onClose={() => setOpen(false)} destroyOnHidden
+          footer={footer} data-rr="sheet" styles={{ body: { paddingBottom: 8 } }}>{body}</Drawer>
+      ) : (
+        <Modal open={open} title={p.caption} onCancel={() => setOpen(false)} destroyOnHidden footer={footer}>{body}</Modal>
+      )}
     </span>
   );
 }
@@ -370,16 +407,23 @@ function ListInput({ value, onChange, type, rr }: Any) {
   );
 }
 
-// The map loads MapLibre only on a screen that shows one.
-const LazyMap = lazy(() => import("./map").then((m) => ({ default: m.Map })));
-
-function Map(p: Any) {
-  return (
-    <Suspense fallback={<div style={{ height: 360 }} />}>
-      <LazyMap {...p} />
-    </Suspense>
-  );
+// The maps load MapLibre only on a screen that shows one.
+function lazyMap(name: "Map" | "RouteMap" | "ZoneMap" | "CellMap" | "PolygonEditor") {
+  const L = lazy(() => (name === "Map" ? import("./map") : import("./geo")).then((m) => ({ default: (m as Any)[name] })));
+  return function M(p: Any) {
+    return (
+      <Suspense fallback={<div style={{ height: 360 }} />}>
+        <L {...p} />
+      </Suspense>
+    );
+  };
 }
+
+const Map = lazyMap("Map");
+const RouteMap = lazyMap("RouteMap");
+const ZoneMap = lazyMap("ZoneMap");
+const CellMap = lazyMap("CellMap");
+const PolygonEditor = lazyMap("PolygonEditor");
 
 /** The standard catalog implementations by the primitive names of std/ui.rr. */
 export const primitives: Registry = {
@@ -390,5 +434,6 @@ export const primitives: Registry = {
   TextInput, NumberInput, Checkbox, Select, MultiSelect, DateInput, TimeInput, DateTimeInput, DurationInput,
   EntityPicker, Group, ListInput,
   ...more,
-  Map,
+  ...inputs,
+  Map, RouteMap, ZoneMap, CellMap, PolygonEditor,
 };

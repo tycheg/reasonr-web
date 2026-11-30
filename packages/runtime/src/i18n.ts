@@ -30,6 +30,8 @@ const texts: Record<Lang, Record<string, string>> = {
     no: "No",
     upload: "Upload",
     overdue: "Overdue",
+    add: "Add",
+    clear: "Clear",
   },
   de: {
     signIn: "Anmelden",
@@ -48,6 +50,8 @@ const texts: Record<Lang, Record<string, string>> = {
     no: "Nein",
     upload: "Hochladen",
     overdue: "Überfällig",
+    add: "Hinzufügen",
+    clear: "Leeren",
   },
 };
 

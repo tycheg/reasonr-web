@@ -39,6 +39,22 @@ export function points(data: unknown, lat: (r: Any) => unknown, lon: (r: Any) =>
     .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon) && Math.abs(p.lat) <= 90 && Math.abs(p.lon) <= 180);
 }
 
+/**
+ * cluster groups the points that lie within cell pixels of each other on
+ * the screen (project gives a point's pixel), in the points' order.
+ */
+export function cluster(pts: Point[], project: (p: Point) => { x: number; y: number }, cell = 48): Point[][] {
+  const byCell = new globalThis.Map<string, Point[]>();
+  for (const pt of pts) {
+    const at = project(pt);
+    const k = Math.floor(at.x / cell) + ":" + Math.floor(at.y / cell);
+    const g = byCell.get(k);
+    if (g) g.push(pt);
+    else byCell.set(k, [pt]);
+  }
+  return [...byCell.values()];
+}
+
 export function Map(p: Any) {
   const { manifest } = useScreen();
   const t = useT();
@@ -63,21 +79,41 @@ export function Map(p: Any) {
   useEffect(() => {
     const m = map.current;
     if (!m) return;
-    for (const mk of markers.current) mk.remove();
-    markers.current = pts.map((pt) => {
-      const mk = new maplibregl.Marker().setLngLat([pt.lon, pt.lat]);
-      if (pt.label) mk.setPopup(new maplibregl.Popup({ offset: 24 }).setText(pt.label));
-      const el = mk.getElement();
-      el.title = pt.label;
-      if (p.onOpen) el.addEventListener("dblclick", () => p.onOpen(pt.row));
-      return mk.addTo(m);
-    });
+    const place = () => {
+      for (const mk of markers.current) mk.remove();
+      const groups = p.cluster ? cluster(pts, (pt) => m.project([pt.lon, pt.lat])) : pts.map((pt) => [pt]);
+      markers.current = groups.map((g) => {
+        if (g.length > 1) {
+          // A cluster: its count, and a click zooms into it.
+          const el = document.createElement("div");
+          el.textContent = String(g.length);
+          el.dataset.rrCluster = String(g.length);
+          Object.assign(el.style, { width: "32px", height: "32px", borderRadius: "16px", background: "#1677ff", color: "#fff",
+            display: "flex", alignItems: "center", justifyContent: "center", font: "600 13px system-ui", cursor: "pointer" });
+          const b = new maplibregl.LngLatBounds();
+          for (const pt of g) b.extend([pt.lon, pt.lat]);
+          el.addEventListener("click", () => m.fitBounds(b, { padding: 64, maxZoom: 18 }));
+          return new maplibregl.Marker({ element: el }).setLngLat(b.getCenter()).addTo(m);
+        }
+        const pt = g[0];
+        const mk = new maplibregl.Marker().setLngLat([pt.lon, pt.lat]);
+        if (pt.label) mk.setPopup(new maplibregl.Popup({ offset: 24 }).setText(pt.label));
+        const el = mk.getElement();
+        el.title = pt.label;
+        if (p.onOpen) el.addEventListener("dblclick", () => p.onOpen(pt.row));
+        return mk.addTo(m);
+      });
+    };
     if (pts.length > 0) {
       const b = new maplibregl.LngLatBounds();
       for (const pt of pts) b.extend([pt.lon, pt.lat]);
       m.fitBounds(b, { padding: 48, maxZoom: 15, duration: 0 });
     }
-  }, [key]);
+    place();
+    if (!p.cluster) return;
+    m.on("moveend", place);
+    return () => void m.off("moveend", place);
+  }, [key, p.cluster]);
 
   return (
     <div {...p.rr.root}>

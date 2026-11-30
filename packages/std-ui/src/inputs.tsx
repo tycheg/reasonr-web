@@ -1,0 +1,137 @@
+// Typed inputs and media of plan 0033: money, a week's opening hours, a
+// role's permissions as a tree, and an audio player.
+import { Button as AButton, InputNumber, Select as ASelect, Space, TimePicker, Tree, Typography } from "antd";
+import dayjs from "dayjs";
+import { useEffect, useState } from "react";
+import { useScreen, useT, type FileValue } from "@tycheg/reasonr-runtime";
+
+type Any = Record<string, any>;
+
+/** MoneyInput is an amount with its currency's sign and decimals; the value is a decimal string. */
+function MoneyInput({ value, onChange, currency, rr }: Any) {
+  const { manifest } = useScreen();
+  const cur = String(currency || "USD");
+  const fmt = new Intl.NumberFormat(manifest?.lang || undefined, { style: "currency", currency: cur });
+  const digits = fmt.resolvedOptions().maximumFractionDigits ?? 2;
+  const sign = fmt.formatToParts(0).find((x) => x.type === "currency")?.value ?? cur;
+  return (
+    <InputNumber {...rr.root} stringMode precision={digits} addonAfter={sign} style={{ minWidth: 180 }}
+      value={value as string | undefined} onChange={(v) => onChange(v === null || v === "" ? undefined : String(v))} />
+  );
+}
+
+/** A slot of a week: the day 1 (Monday) to 7 (Sunday), and hours "HH:MM:SS". */
+export interface Slot {
+  day: number;
+  from: string;
+  to: string;
+}
+
+/** days are the weekdays' short names in a language, Monday first. */
+export function days(lang?: string): string[] {
+  const monday = new Date(Date.UTC(2024, 0, 1)); // a Monday
+  return [...Array(7)].map((_, i) =>
+    new Intl.DateTimeFormat(lang || undefined, { weekday: "short", timeZone: "UTC" }).format(new Date(monday.getTime() + i * 864e5)));
+}
+
+/** WeekScheduleInput edits rows of day, from and to: a week's opening hours. */
+function WeekScheduleInput({ value, onChange, rr }: Any) {
+  const { manifest } = useScreen();
+  const t = useT();
+  const slots = ((value ?? []) as Slot[]).map((s) => ({ ...s }));
+  const names = days(manifest?.lang);
+  const set = (i: number, patch: Partial<Slot>) => onChange(slots.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+  const time = (v: string) => (v ? dayjs("2000-01-01T" + v) : null);
+  return (
+    <Space {...rr.root} direction="vertical" size={4}>
+      {slots.map((s, i) => (
+        <Space key={i} data-rr-slot={i}>
+          <ASelect style={{ width: 96 }} value={s.day} onChange={(d) => set(i, { day: d })}
+            options={names.map((n, d) => ({ value: d + 1, label: n }))} />
+          <TimePicker format="HH:mm" value={time(s.from)} onChange={(v) => set(i, { from: v ? v.format("HH:mm:00") : "" })} />
+          <TimePicker format="HH:mm" value={time(s.to)} onChange={(v) => set(i, { to: v ? v.format("HH:mm:00") : "" })} />
+          <AButton onClick={() => onChange(slots.filter((_, j) => j !== i))} aria-label="remove">×</AButton>
+        </Space>
+      ))}
+      <AButton data-rr-add onClick={() => onChange([...slots, { day: slots.length ? Math.min(7, slots[slots.length - 1].day + 1) : 1, from: "09:00:00", to: "18:00:00" }])}>
+        + {t("add")}
+      </AButton>
+    </Space>
+  );
+}
+
+interface TreeNode {
+  key: string;
+  title: string;
+  children?: TreeNode[];
+}
+
+/**
+ * permissionTree groups the model's permissions by bounded context and type
+ * (Context.Type.Method, or Type.Method in a flat model), with the groups first.
+ */
+export function permissionTree(perms: string[], groups: { name: string }[]): TreeNode[] {
+  const out: TreeNode[] = [];
+  if (groups.length) out.push({ key: "$groups", title: "*", children: groups.map((g) => ({ key: g.name, title: g.name })) });
+  const byType = new Map<string, TreeNode>();
+  const byCtx = new Map<string, TreeNode>();
+  for (const p of perms) {
+    const parts = p.split(".");
+    const method = parts.pop()!;
+    const type = parts.join(".");
+    let tn = byType.get(type);
+    if (!tn) {
+      tn = { key: "$" + type, title: parts[parts.length - 1] ?? type, children: [] };
+      byType.set(type, tn);
+      if (parts.length > 1) {
+        const ctx = parts.slice(0, -1).join(".");
+        let cn = byCtx.get(ctx);
+        if (!cn) {
+          cn = { key: "$" + ctx, title: ctx, children: [] };
+          byCtx.set(ctx, cn);
+          out.push(cn);
+        }
+        cn.children!.push(tn);
+      } else {
+        out.push(tn);
+      }
+    }
+    tn.children!.push({ key: p, title: method });
+  }
+  return out;
+}
+
+/** PermissionTree edits a set of permissions: the model's, from the manifest. */
+function PermissionTree({ value, onChange, rr }: Any) {
+  const { manifest } = useScreen();
+  const perms = manifest?.permissions ?? [];
+  const groups = manifest?.permissionGroups ?? [];
+  const known = new Set([...perms, ...groups.map((g) => g.name)]);
+  if (!known.size) return <Typography.Text type="secondary" {...rr.root}>—</Typography.Text>;
+  const checked = ((value ?? []) as string[]).filter((k) => known.has(k));
+  return (
+    <div {...rr.root}>
+      <Tree checkable selectable={false} defaultExpandAll treeData={permissionTree(perms, groups)} checkedKeys={checked}
+        onCheck={(keys) => onChange((Array.isArray(keys) ? keys : keys.checked).map(String).filter((k) => known.has(k)))} />
+    </div>
+  );
+}
+
+/** AudioPlayer plays an audio file: its content loads through the app API on the first play. */
+function AudioPlayer({ value, rr }: Any) {
+  const { api } = useScreen();
+  const [url, setURL] = useState<string>();
+  const f = value as FileValue | null | undefined;
+  useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
+  if (!f) return null;
+  if (!url) {
+    return (
+      <AButton {...rr.root} onClick={async () => setURL(URL.createObjectURL(await api.download(f.id)))} title={f.name}>
+        ▶ {f.name}
+      </AButton>
+    );
+  }
+  return <audio {...rr.root} controls autoPlay src={url} title={f.name} />;
+}
+
+export const inputs = { MoneyInput, WeekScheduleInput, PermissionTree, AudioPlayer };
