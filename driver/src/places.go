@@ -271,8 +271,15 @@ func rowNode(n *reasonr.UINode) int {
 }
 
 func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
-	if err := d.open(page, c, path); err != nil {
+	dataPath := "/app/" + c.app.Name + "/" + c.screen.Name
+	resp, err := page.ExpectResponse(func(r playwright.Response) bool {
+		return r.Request().Method() == "GET" && urlPath(r.URL()) == dataPath
+	}, func() error { return d.open(page, c, path) })
+	if err != nil {
 		return nil, "the screen did not open: " + err.Error(), nil
+	}
+	if why, err := targetShown(resp, s, c); why != "" || err != nil {
+		return nil, why, err
 	}
 	scope := page.Locator("body")
 	if list := rowNode(c.node); list != 0 {
@@ -342,14 +349,36 @@ func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c c
 			return nil, "", err
 		}
 	}
+	suffix := "/app/" + c.app.Name + "/" + c.screen.Name + "/" + strconv.Itoa(c.node.ID)
+	if s.mi.Create && s.target != nil {
+		// A create command: the engine issues the identifier, and the test
+		// chose it. The test mode app API takes the target the request names.
+		if err := page.Route("**/app/**", func(rt playwright.Route) {
+			req := rt.Request()
+			if req.Method() != "POST" || !strings.HasSuffix(urlPath(req.URL()), suffix) {
+				_ = rt.Continue()
+				return
+			}
+			var body map[string]json.RawMessage
+			if raw, err := req.PostData(); err == nil && json.Unmarshal([]byte(raw), &body) == nil {
+				body["target"] = s.target
+				if data, err := json.Marshal(body); err == nil {
+					_ = rt.Continue(playwright.RouteContinueOptions{PostData: data})
+					return
+				}
+			}
+			_ = rt.Continue()
+		}); err != nil {
+			return nil, "", err
+		}
+	}
 	submit := scope.Locator(sel("submit:" + name))
 	if count(submit) == 0 {
 		submit = page.Locator(sel("submit:" + name)).Last() // the form dialog is outside the row
 	} else {
 		submit = submit.First()
 	}
-	suffix := "/app/" + c.app.Name + "/" + c.screen.Name + "/" + strconv.Itoa(c.node.ID)
-	resp, err := page.ExpectResponse(func(r playwright.Response) bool {
+	resp, err = page.ExpectResponse(func(r playwright.Response) bool {
 		return r.Request().Method() == "POST" && strings.HasSuffix(urlPath(r.URL()), suffix)
 	}, func() error { return submit.Click() })
 	if err != nil {
@@ -383,6 +412,32 @@ type screenData struct {
 		Hidden  bool              `json:"hidden"`
 		Pending bool              `json:"pending"`
 	} `json:"nodes"`
+}
+
+// targetShown checks a place whose target is a field of the screen data
+// (a card's action): the data shows the step's target, or the place acts on
+// another record and does not fit the step.
+func targetShown(resp playwright.Response, s *step, c cand) (string, error) {
+	t := c.node.Bind.Target
+	if t == nil || t.From != reasonr.UIFromData || s.target == nil {
+		return "", nil
+	}
+	body, err := resp.Body()
+	if err != nil {
+		return "", err
+	}
+	var sd screenData
+	if err := json.Unmarshal(body, &sd); err != nil {
+		return "", fmt.Errorf("screen data: %w", err)
+	}
+	var rec map[string]json.RawMessage
+	if ns, ok := sd.Nodes[strconv.Itoa(t.Node)]; ok && len(ns.Data) > 0 {
+		_ = json.Unmarshal(ns.Data, &rec)
+	}
+	if v, ok := rec[t.Field]; !ok || unquote(v) != unquote(s.target) {
+		return "the screen shows another record than " + unquote(s.target), nil
+	}
+	return "", nil
 }
 
 func (d *Driver) query(page playwright.Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
