@@ -67,7 +67,8 @@ export function App({ primitives, base = "", shell }: AppProps) {
   const [route, setRoute] = useState<Route>(parseRoute);
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const [problem, setProblem] = useState<string>("");
-  const [msgs, setMsgs] = useState<Msg[]>([]);
+  const [msgs, setMsgs] = useState<(Msg & { id: number })[]>([]);
+  const msgSeq = useRef(0);
   const [lang, setLangState] = useState<Lang>(detectLang);
   const langState = useMemo(() => ({ lang, setLang: (l: Lang) => (saveLang(l), setLangState(l)) }), [lang]);
   const api = useMemo(() => new Api(base, session, lang), [base, session, lang]);
@@ -92,7 +93,13 @@ export function App({ primitives, base = "", shell }: AppProps) {
       setProblem(e instanceof ApiError && e.status === 403 ? `You have no access to the app ${route.app}` : String(e)),
     );
   }, [api, session, route.app]);
-  const say = useCallback((m: Msg) => setMsgs((old) => [...old.slice(-4), m]), []);
+  // A message stays a while (an error longer) or until it is closed.
+  const unsay = useCallback((id: number) => setMsgs((old) => old.filter((m) => m.id !== id)), []);
+  const say = useCallback((m: Msg) => {
+    const id = ++msgSeq.current;
+    setMsgs((old) => [...old.slice(-4), { ...m, id }]);
+    setTimeout(() => unsay(id), m.kind === "error" ? errorShown : notificationShown);
+  }, [unsay]);
   useEffect(() => api.subscribe(
     (n) => say({ kind: "notification", name: n.name, text: n.name }),
     (pos, types) => dispatchEvent(new CustomEvent<Change>(changeEvent, { detail: { position: pos, types } })),
@@ -121,9 +128,10 @@ export function App({ primitives, base = "", shell }: AppProps) {
   const screen = route.screen || Object.keys(manifest.screens)[0] || "";
   const messages = (
     <div data-rr="messages">
-      {msgs.map((m, i) => (
-        <div key={i} data-rr={`${m.kind}:${m.name}`} className={`rr-${m.kind}`}>
-          {m.text}
+      {msgs.map((m) => (
+        <div key={m.id} data-rr={`${m.kind}:${m.name}`} className={`rr-${m.kind}`}>
+          <span>{m.text}</span>
+          <button type="button" data-rr="close" aria-label="×" onClick={() => unsay(m.id)}>×</button>
         </div>
       ))}
     </div>
@@ -272,6 +280,10 @@ export function touches(c: Change, reads: string[] | undefined): boolean {
   if (!c.types || !reads?.length) return true;
   return c.types.some((t) => reads.includes(t));
 }
+
+/** How long a notification and an error stay on the screen (ms). */
+const notificationShown = 5000;
+const errorShown = 8000;
 
 /** How long a live screen waits to reread after a change signal (ms). */
 export const liveDelay = 1000;

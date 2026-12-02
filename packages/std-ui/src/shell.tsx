@@ -57,8 +57,12 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
   const toasts = (
     <div data-rr="toasts" style={{ position: "fixed", top: phone ? 60 : 72, right: 16, left: phone ? 16 : undefined, zIndex: 1000,
       display: "flex", flexDirection: "column", gap: 8, maxWidth: 360, pointerEvents: "none" }}>
-      <style>{`[data-rr="toasts"] [data-rr="messages"] > div { background: ${token.colorBgElevated}; box-shadow: ${token.boxShadowSecondary};
-        border-radius: ${token.borderRadiusLG}px; padding: 10px 14px; margin-bottom: 8px; pointer-events: auto; }`}</style>
+      <style>{`[data-rr="toasts"] [data-rr="messages"] > div { background: ${token.colorBgElevated}; color: ${token.colorText};
+        box-shadow: ${token.boxShadowSecondary}; border-radius: ${token.borderRadiusLG}px; border-left: 3px solid ${token.colorInfo};
+        padding: 10px 14px; margin-bottom: 8px; pointer-events: auto; display: flex; gap: 12px; align-items: flex-start; }
+        [data-rr="toasts"] [data-rr="messages"] > .rr-error { border-left-color: ${token.colorError}; }
+        [data-rr="toasts"] [data-rr="close"] { margin-left: auto; padding: 0; border: 0; background: none; cursor: pointer;
+        color: ${token.colorTextSecondary}; font-size: 16px; line-height: 20px; }`}</style>
       {messages}
     </div>
   );
@@ -67,10 +71,13 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
       {content as ReactNode}
     </Layout.Content>
   );
+  // The page around the app: no browser margin, the theme's background.
+  const page = <style>{`body { margin: 0; background: ${token.colorBgLayout}; }`}</style>;
   if (phone) {
     // On a phone the menu is a tab bar at the bottom (plan 0033).
     return (
       <Layout style={{ minHeight: "100vh" }}>
+        {page}
         {header}
         {toasts}
         {body}
@@ -83,6 +90,7 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
   }
   return (
     <Layout style={{ minHeight: "100vh" }}>
+      {page}
       <Layout.Sider theme="light" width={232} style={{ borderRight: `1px solid ${token.colorBorderSecondary}`, background: token.colorBgContainer }}>
         <Typography.Title level={5} style={{ padding: "20px 24px 4px", margin: 0 }}>{title}</Typography.Title>
         {menu}

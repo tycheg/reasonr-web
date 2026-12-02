@@ -17,6 +17,7 @@ const details = { orderId: o1, status: "searching", orderRoute: { from: { lat: 5
 type Call = { method: string; url: string; body?: unknown; auth?: string };
 let calls: Call[] = [];
 let liveOrders = false;
+let rejected: unknown = null;
 
 /** The orders screen with its table bound live: true. */
 function liveView() {
@@ -53,7 +54,7 @@ beforeEach(() => {
     if (p === "/app/Admin") return respond(manifest);
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrder.")) return respond(orderView);
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : ordersView);
-    if (call.method === "POST") return respond({ status: "accepted", position: "7", notifications: [] });
+    if (call.method === "POST") return respond(rejected ?? { status: "accepted", position: "7", notifications: [] });
     const name = p.split("/")[3];
     if (data[name]) return respond(liveOrders && name === "Ordering.AdminOrders" ? { ...data[name], reads: ["Ordering.Order"] } : data[name]);
     return respond({ error: "none" }, 404);
@@ -62,6 +63,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  rejected = null;
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });
@@ -171,6 +173,30 @@ describe("web runtime", () => {
       expect(calls.at(-1)?.url).toContain("after=10");
     } finally {
       liveOrders = false;
+      vi.useRealTimers();
+    }
+  });
+  it("an error toast shows the text, closes and goes away by itself", async () => {
+    rejected = { status: "rejected", errors: [{ name: "tooFar", args: {} }] };
+    const say = async () => {
+      fireEvent.click(rr("open:Admin.AdminOrder:Order.Edit")!);
+      await waitFor(() => expect(rr("submit:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+      fireEvent.click(rr("submit:Admin.AdminOrder:Order.Edit")!);
+      await waitFor(() => expect(rr("error:tooFar")).not.toBeNull());
+    };
+    open(`/ui/Admin/Ordering.AdminOrder?orderId=${o1}`);
+    await waitFor(() => expect(rr("open:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    await say();
+    fireEvent.click(rr("error:tooFar")!.querySelector('[data-rr="close"]')!);
+    await waitFor(() => expect(rr("error:tooFar")).toBeNull());
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      await say();
+      await act(async () => {
+        vi.advanceTimersByTime(10_000);
+      });
+      await waitFor(() => expect(rr("error:tooFar")).toBeNull());
+    } finally {
       vi.useRealTimers();
     }
   });
