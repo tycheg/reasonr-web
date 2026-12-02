@@ -5,7 +5,7 @@ import {
   Button as AButton, Card as ACard, Checkbox as ACheckbox, Descriptions, Flex, Form as AForm, Input, InputNumber,
   Drawer, Grid, List as AList, Menu as AMenu, Modal, Select as ASelect, Space, Table as ATable, Tag as ATag, theme as antTheme, Typography,
 } from "antd";
-import { lazy, Suspense, useContext, useState } from "react";
+import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useLabel, useScreen, useT, type Item, type Page, type Registry, type RowItem, type RR } from "@tycheg/reasonr-runtime";
 
 import { inputs } from "./inputs";
@@ -367,24 +367,42 @@ function DurationInput({ value, onChange, rr }: Any) {
   return <Input {...rr.root} placeholder="90s, 15m, 2h" value={(value as string) ?? ""} onChange={(e) => onChange(e.target.value)} />;
 }
 
+// EntityPicker offers the records of its search: all of them when it opens,
+// the matching ones as the user types. A chosen record shows by its label,
+// which the picker learns from a search with no text.
 function EntityPicker(p: Any) {
-  const [options, setOptions] = useState<{ value: string; label: string }[]>([]);
+  type Option = { value: string; label: string };
+  const [options, setOptions] = useState<Option[]>([]);
+  const labels = useRef<Record<string, string>>({});
+  const asked = useRef(0);
   const multiple = Array.isArray(p.value) || /^set</.test(String(p.type));
+  const load = async (text: string) => {
+    const n = ++asked.current;
+    const rows = ((await p.search(text)) ?? []) as Any[];
+    const found = rows.map((r) => ({ value: String(p.keyOf(r)), label: String(p.label(r)) }));
+    for (const o of found) labels.current[o.value] = o.label;
+    if (n === asked.current) setOptions(found);
+  };
+  const chosen = (multiple ? (p.value ?? []) : p.value === undefined || p.value === null ? [] : [p.value]).map(String);
+  useEffect(() => {
+    if (chosen.some((v: string) => !(v in labels.current))) void load("");
+  }, [chosen.join(",")]); // the labels are learned once per new value
+  // A chosen record outside the found ones keeps its label.
+  const shown = [...options, ...chosen.filter((v: string) => !options.some((o) => o.value === v)).map((v: string) => ({ value: v, label: labels.current[v] ?? v }))];
   return (
     <ASelect
       {...p.rr.root}
       showSearch
+      allowClear
       filterOption={false}
       mode={multiple ? "multiple" : undefined}
       style={{ minWidth: 240 }}
-      value={p.value}
-      options={options}
+      value={multiple ? chosen : chosen[0]}
+      options={shown}
       notFoundContent={null}
-      onSearch={async (text: string) => {
-        const rows = ((await p.search(text)) ?? []) as Any[];
-        setOptions(rows.map((r) => ({ value: String(p.keyOf(r)), label: String(p.label(r)) })));
-      }}
-      onChange={p.onChange}
+      onOpenChange={(open: boolean) => open && void load("")}
+      onSearch={(text: string) => void load(text)}
+      onChange={(v: unknown) => p.onChange(v ?? undefined)}
     />
   );
 }
