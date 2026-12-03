@@ -577,6 +577,7 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const form = useForm(n, s, false);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const [errorNames, setErrorNames] = useState<string[]>([]);
   const t = useT();
   // An argument the engine refuses reads as its field and the rule: "Region
   // name: required".
@@ -607,10 +608,12 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
         }
         form.setErrors(fieldErrs);
         setErrors((r.errors ?? []).map(text));
+        setErrorNames((r.errors ?? []).map((e) => e.name));
         return false;
       }
       for (const nt of r.notifications ?? []) env.say({ kind: "notification", name: nt.name, text: message(env, nt) });
       setErrors([]);
+      setErrorNames([]);
       env.reload(r.position);
       const done = (n.children ?? []).find((c) => c.kind === "on" && c.event === "done");
       if (done) {
@@ -625,7 +628,7 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
     }
   };
   const inner: Scope = { ...s, form, path: [], place: n.place, value: form.values };
-  return <Primitive env={env} n={n} s={inner} extra={{ submit, busy, errors }} />;
+  return <Primitive env={env} n={n} s={inner} extra={{ submit, busy, errors, errorNames }} />;
 }
 
 // ---------------------------------------------------------------------------

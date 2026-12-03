@@ -296,16 +296,21 @@ function Fieldset({ children }: { children?: Item[] }) {
   );
 }
 
-function Errors({ errors }: { errors?: string[] }) {
+/** Errors are a command's errors, all of them, each labeled by its name for UI tests. */
+function Errors({ errors, names }: { errors?: string[]; names?: string[] }) {
   if (!errors?.length) return null;
-  return <Typography.Paragraph type="danger">{errors.join("; ")}</Typography.Paragraph>;
+  return (
+    <Typography.Paragraph type="danger">
+      {errors.map((e, i) => <span key={i} data-rr={names?.[i] ? "error:" + names[i] : undefined}>{i > 0 && "; "}{e}</span>)}
+    </Typography.Paragraph>
+  );
 }
 
 function Form(p: Any) {
   return (
     <div {...p.rr.root} style={{ maxWidth: 560 }}>
       <Fieldset>{p.children}</Fieldset>
-      <Errors errors={p.errors} />
+      <Errors errors={p.errors} names={p.errorNames} />
       <AButton type="primary" loading={p.busy} {...p.rr.submit} onClick={() => void p.submit()}>{p.caption || "Submit"}</AButton>
     </div>
   );
@@ -320,7 +325,7 @@ function Dialog(p: Any & { danger?: boolean }) {
     onClick={async () => { if (await p.submit()) setOpen(false); }}>{p.danger ? "Confirm" : "Save"}</AButton>;
   const body = <>
     {fields.length > 0 && <Fieldset>{fields}</Fieldset>}
-    <Errors errors={p.errors} />
+    <Errors errors={p.errors} names={p.errorNames} />
   </>;
   return (
     <span {...p.rr.root}>

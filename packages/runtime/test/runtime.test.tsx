@@ -238,26 +238,37 @@ describe("web runtime", () => {
     fireEvent.click(rr("submit:Admin.AdminOrder:Order.Edit")!);
     await waitFor(() => expect(rr("error:invalidArgument")?.textContent).toContain("Order route: required"));
   });
+  it("a form shows every error of its command, each by its name", async () => {
+    const names = ["badPlate", "badYear", "badVin", "unknownModel", "unknownColor", "unknownClass", "unknownGroup"];
+    rejected = { status: "rejected", errors: names.map((name) => ({ name, args: {} })) };
+    open(`/ui/Admin/Ordering.AdminOrder?orderId=${o1}`);
+    await waitFor(() => expect(rr("open:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    fireEvent.click(rr("open:Admin.AdminOrder:Order.Edit")!);
+    await waitFor(() => expect(rr("submit:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    fireEvent.click(rr("submit:Admin.AdminOrder:Order.Edit")!);
+    for (const name of names) await waitFor(() => expect(rr("error:" + name)).not.toBeNull());
+  });
   it("an error toast shows the text, closes and goes away by itself", async () => {
     rejected = { status: "rejected", errors: [{ name: "tooFar", args: {} }] };
+    const toast = () => document.querySelector('[data-rr="messages"] [data-rr="error:tooFar"]');
     const say = async () => {
       fireEvent.click(rr("open:Admin.AdminOrder:Order.Edit")!);
       await waitFor(() => expect(rr("submit:Admin.AdminOrder:Order.Edit")).not.toBeNull());
       fireEvent.click(rr("submit:Admin.AdminOrder:Order.Edit")!);
-      await waitFor(() => expect(rr("error:tooFar")).not.toBeNull());
+      await waitFor(() => expect(toast()).not.toBeNull());
     };
     open(`/ui/Admin/Ordering.AdminOrder?orderId=${o1}`);
     await waitFor(() => expect(rr("open:Admin.AdminOrder:Order.Edit")).not.toBeNull());
     await say();
-    fireEvent.click(rr("error:tooFar")!.querySelector('[data-rr="close"]')!);
-    await waitFor(() => expect(rr("error:tooFar")).toBeNull());
+    fireEvent.click(toast()!.querySelector('[data-rr="close"]')!);
+    await waitFor(() => expect(toast()).toBeNull());
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       await say();
       await act(async () => {
         vi.advanceTimersByTime(10_000);
       });
-      await waitFor(() => expect(rr("error:tooFar")).toBeNull());
+      await waitFor(() => expect(toast()).toBeNull());
     } finally {
       vi.useRealTimers();
     }
