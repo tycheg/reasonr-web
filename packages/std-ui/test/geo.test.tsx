@@ -9,7 +9,7 @@ vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
 import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
 import { primitives } from "@tycheg/reasonr-std-ui";
 import { bounds, cells, edit, line, routes, zones } from "../src/geo";
-import { days, hexColor, permissionTree } from "../src/inputs";
+import { days, hexColor, permissionTree, scopeLabel } from "../src/inputs";
 import { cluster, type Point } from "../src/map";
 
 const rr = (name: string) => ({ root: { "data-rr": name }, item: () => ({}), more: {} });
@@ -95,6 +95,17 @@ describe("typed inputs", () => {
     expect(checked.length).toBeGreaterThan(0);
     fireEvent.click(container.querySelectorAll(".ant-tree-checkbox")[2]);
     expect(onChange).toHaveBeenCalled();
+  });
+
+  it("a scope input offers the model's scopes by name", () => {
+    const { ScopeInput } = primitives;
+    const onChange = vi.fn();
+    const { container } = show(<ScopeInput value={["Drivers.AllDrivers"]} onChange={onChange} rr={rr("scopes")} />,
+      env({ scopes: ["Drivers.AllDrivers", "Drivers.BaseDrivers"] }));
+    expect(container.querySelector('[data-rr="scopes"]')!.textContent).toContain("Drivers: base drivers");
+    fireEvent.click(container.querySelectorAll('[data-rr="scopes"] input[type="checkbox"]')[1]);
+    expect(onChange).toHaveBeenLastCalledWith(["Drivers.AllDrivers", "Drivers.BaseDrivers"]);
+    expect(scopeLabel("Fleet.BaseVehicles")).toBe("Fleet: base vehicles");
   });
 
   it("weekdays start on Monday", () => {

@@ -4,7 +4,7 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
 import { primitives } from "@tycheg/reasonr-std-ui";
-import { left, size, stateTone } from "../src/more";
+import { fileOf, left, size, stateTone } from "../src/more";
 
 const rr = (name: string) => ({ root: { "data-rr": name }, item: () => ({}), more: {} });
 
@@ -130,6 +130,26 @@ describe("files", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("tok"));
     expect(upload).toHaveBeenCalledWith(file, "receipt.pdf");
     expect(container.querySelector('[data-rr="in"]')!.textContent).toContain("receipt.pdf");
+  });
+
+  it("several files: a new upload adds its token, a removed file leaves", async () => {
+    const upload = vi.fn().mockResolvedValue({ file: "f2|application/pdf|3|b.pdf", id: "f2", name: "b.pdf", media: "application/pdf", size: 3 });
+    const onChange = vi.fn();
+    const { FilesInput } = primitives;
+    const shown = { id: "f1", name: "a.pdf", media: "application/pdf", size: 5 };
+    const { container } = show(<FilesInput value={[shown]} onChange={onChange} rr={rr("files")} />, env({ upload }));
+    expect(container.querySelector('[data-rr="files"]')!.textContent).toContain("a.pdf");
+    const input = container.querySelector('[data-rr="files"] input[type="file"]')!;
+    const file = new File(["abc"], "b.pdf", { type: "application/pdf" });
+    fireEvent.change(input, { target: { files: [file] } });
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith(["f1|application/pdf|5|a.pdf", "f2|application/pdf|3|b.pdf"]));
+    fireEvent.click(container.querySelector('[data-rr-file="0"] button[aria-label="remove"]')!);
+    expect(onChange).toHaveBeenLastCalledWith([]);
+  });
+
+  it("a file token reads as the file", () => {
+    expect(fileOf("f1|image/png|12|a|b.png")).toEqual({ id: "f1", media: "image/png", size: 12, name: "a|b.png" });
+    expect(fileOf("nonsense")).toBeNull();
   });
 
   it("a link shows the name and size", () => {

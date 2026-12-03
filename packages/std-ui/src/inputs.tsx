@@ -1,7 +1,7 @@
 // Typed inputs and media of plan 0033: money, a week's opening hours, a
 // role's permissions as a tree, an audio player; a color as a hex code, a
 // time zone and a country chosen by name.
-import { Button as AButton, ColorPicker, InputNumber, Select as ASelect, Space, TimePicker, Tree, Typography } from "antd";
+import { Button as AButton, Checkbox, ColorPicker, InputNumber, Select as ASelect, Space, TimePicker, Tree, Typography } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useMemo, useState } from "react";
 import { humanize, useLang, useScreen, useT, type FileValue } from "@tycheg/reasonr-runtime";
@@ -118,6 +118,26 @@ function PermissionTree({ value, onChange, rr }: Any) {
   );
 }
 
+/** scopeLabel is a scope by its name: "Drivers.BaseDrivers" is "Drivers: base drivers". */
+export function scopeLabel(scope: string): string {
+  const i = scope.lastIndexOf(".");
+  const name = humanize(scope.slice(i + 1));
+  return i < 0 ? name : `${scope.slice(0, i)}: ${name.toLowerCase()}`;
+}
+
+/** ScopeInput chooses the scopes a role grants from the model's. */
+function ScopeInput({ value, onChange, rr }: Any) {
+  const { manifest } = useScreen();
+  const scopes = manifest?.scopes ?? [];
+  const chosen = ((value ?? []) as string[]);
+  if (!scopes.length) return <Typography.Text type="secondary" {...rr.root}>—</Typography.Text>;
+  return (
+    <Checkbox.Group {...rr.root} style={{ display: "flex", flexDirection: "column", gap: 4 }} value={chosen}
+      options={scopes.map((s) => ({ value: s, label: scopeLabel(s) }))}
+      onChange={(v) => onChange(scopes.filter((s) => (v as string[]).includes(s)))} />
+  );
+}
+
 /** AudioPlayer plays an audio file: its content loads through the app API on the first play. */
 function AudioPlayer({ value, rr }: Any) {
   const { api } = useScreen();
@@ -207,4 +227,4 @@ function CountryInput({ value, onChange, error, rr }: Any) {
   );
 }
 
-export const inputs = { MoneyInput, WeekScheduleInput, PermissionTree, AudioPlayer, Color, ColorInput, ZoneInput, CountryInput };
+export const inputs = { MoneyInput, WeekScheduleInput, PermissionTree, ScopeInput, AudioPlayer, Color, ColorInput, ZoneInput, CountryInput };

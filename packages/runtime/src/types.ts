@@ -135,6 +135,8 @@ export interface Manifest {
   /** The model's permissions and groups, for PermissionTree (plan 0029). */
   permissions?: string[];
   permissionGroups?: { name: string; permissions: string[] }[];
+  /** The scopes a role may grant, for ScopeInput. */
+  scopes?: string[];
 }
 
 /** A raster tile source: a URL template with {z}, {x} and {y}, and its attribution. */

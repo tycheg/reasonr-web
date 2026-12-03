@@ -2,7 +2,7 @@
 // countdowns, numbers, charts, timelines and files.
 import { AutoComplete, Button as AButton, Flex, Image, Input, Space, Statistic, Steps, Tag as ATag, Timeline as ATimeline, Typography } from "antd";
 import { useEffect, useRef, useState } from "react";
-import { useLabel, useScreen, useT, type FileValue, type Page, type RowItem } from "@tycheg/reasonr-runtime";
+import { fileToken, useLabel, useScreen, useT, type FileValue, type Page, type RowItem } from "@tycheg/reasonr-runtime";
 
 type Any = Record<string, any>;
 
@@ -207,6 +207,60 @@ function FileInput({ value, onChange, error, rr }: Any) {
   );
 }
 
+/** fileOf is a file a form holds: as a query gave it, or as an upload's token id|media|size|name. */
+export function fileOf(v: unknown): FileValue | null {
+  if (typeof v === "string") {
+    const [id, media, size, ...name] = v.split("|");
+    return id && media ? { id, media, size: Number(size) || 0, name: name.join("|") } : null;
+  }
+  return asFile(v);
+}
+
+/**
+ * FilesInput uploads several files: images show as thumbnails, other files
+ * as links; each may be removed. The value is the files' tokens.
+ */
+function FilesInput({ value, onChange, error, rr }: Any) {
+  const { api } = useScreen();
+  const t = useT();
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string>();
+  const files = ((value ?? []) as unknown[]).map(fileOf).filter((f): f is FileValue => f !== null);
+  const pick = async (list: FileList | null) => {
+    if (!list?.length) return;
+    setBusy(true);
+    setFailed(undefined);
+    try {
+      const added: string[] = [];
+      for (const file of Array.from(list)) added.push((await api.upload(file, file.name)).file);
+      onChange([...files.map(fileToken), ...added]);
+    } catch (e) {
+      setFailed(String((e as Error).message ?? e));
+    } finally {
+      setBusy(false);
+      if (input.current) input.current.value = "";
+    }
+  };
+  return (
+    <Flex {...rr.root} vertical gap={8}>
+      <Space wrap>
+        {files.map((f, i) => (
+          <Space key={f.id + i} data-rr-file={i} align="center">
+            {f.media.startsWith("image/") ? <Thumb f={f} /> : <FileLink value={f} rr={{ root: {} }} />}
+            <AButton size="small" aria-label="remove" onClick={() => onChange(files.filter((_, j) => j !== i).map(fileToken))}>×</AButton>
+          </Space>
+        ))}
+      </Space>
+      <input ref={input} type="file" multiple hidden onChange={(e) => void pick(e.target.files)} />
+      <Space>
+        <AButton loading={busy} danger={!!error || !!failed} onClick={() => input.current?.click()}>{t("upload")}</AButton>
+        {failed && <Typography.Text type="danger">{failed}</Typography.Text>}
+      </Space>
+    </Flex>
+  );
+}
+
 function PhoneInput({ value, onChange, error, rr }: Any) {
   return (
     <Input {...rr.root} type="tel" inputMode="tel" autoComplete="tel" status={error ? "error" : undefined}
@@ -242,4 +296,4 @@ function SuggestInput(p: Any) {
 }
 
 /** The primitives of this file by their names in std/ui.rr. */
-export const more = { StateBadge, Stepper, Countdown, KpiTile, Chart, Timeline, FileLink, Gallery, FileInput, PhoneInput, SuggestInput };
+export const more = { StateBadge, Stepper, Countdown, KpiTile, Chart, Timeline, FileLink, Gallery, FileInput, FilesInput, PhoneInput, SuggestInput };

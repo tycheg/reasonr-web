@@ -25,6 +25,33 @@ export interface FileValue {
   size: number;
 }
 
+/**
+ * fileToken is a file as a command argument takes it: id|media|size|name.
+ * A query shows a file as an object; a form that shows a file it read
+ * passes it back as its token.
+ */
+export function fileToken(f: FileValue): string {
+  return `${f.id}|${f.media}|${f.size}|${f.name}`;
+}
+
+function isFile(v: unknown): v is FileValue {
+  if (!v || typeof v !== "object" || Array.isArray(v)) return false;
+  const keys = Object.keys(v).sort().join(",");
+  return keys === "id,media,name,size" && typeof (v as FileValue).id === "string";
+}
+
+/** tokens is the arguments with their files, in lists and values too, as tokens. */
+export function tokens<T>(v: T): T {
+  if (isFile(v)) return fileToken(v) as T;
+  if (Array.isArray(v)) return v.map(tokens) as T;
+  if (v && typeof v === "object") {
+    const out: Record<string, unknown> = {};
+    for (const [k, x] of Object.entries(v)) out[k] = tokens(x);
+    return out as T;
+  }
+  return v;
+}
+
 export class Api {
   constructor(public base: string, public session: Session | null, public lang?: string) {}
 
@@ -75,7 +102,7 @@ export class Api {
     const resp = await fetch(`${this.base}/app/${enc(app)}/${enc(screen)}/${node}`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ target, args }),
+      body: JSON.stringify({ target, args: tokens(args) }),
     });
     const text = await resp.text();
     try {
