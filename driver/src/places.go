@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"sort"
@@ -211,6 +212,13 @@ func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.S
 	if !ok {
 		return nil, "cannot fill the screen parameters of " + c.screen.Name, nil
 	}
+	if !c.place.Command {
+		for name := range d.filters(s, c) {
+			if !enterable(c.node, name) {
+				return nil, "no input " + name, nil
+			}
+		}
+	}
 	bctx, err := d.r.browser.NewContext(playwright.BrowserNewContextOptions{BaseURL: playwright.String(d.r.URL)})
 	if err != nil {
 		return nil, "", err
@@ -240,6 +248,39 @@ func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.S
 	return st, why, err
 }
 
+// errNoScreen: the app shows the caller a problem instead of the screen
+// (the manifest the caller gets has no such screen).
+var errNoScreen = errors.New("the app has no such screen for the caller")
+
+// shown waits for the screen of c or for the app's problem instead of it.
+// The runtime puts the screen on the page once its data came; a screen
+// whose every node the server hid is empty, so it is waited for in the
+// page, not on screen.
+func shown(page playwright.Page, c cand) error {
+	screen := sel("screen:" + c.app.Name + "." + c.screen.Name)
+	attached := playwright.LocatorWaitForOptions{State: playwright.WaitForSelectorStateAttached}
+	if err := page.Locator(screen + ", " + sel("problem")).First().WaitFor(attached); err != nil {
+		return err
+	}
+	if n, _ := page.Locator(screen).Count(); n == 0 {
+		return errNoScreen
+	}
+	return nil
+}
+
+// enterable reports whether a place lets the user enter its argument name:
+// a field input of it (a node of kind "field") is among the node's
+// descendants, as a filter is.
+func enterable(n *reasonr.UINode, name string) bool {
+	for i := range n.Children {
+		ch := &n.Children[i]
+		if ch.Kind == "field" && ch.Input && ch.Field == name || enterable(ch, name) {
+			return true
+		}
+	}
+	return false
+}
+
 // open opens a screen: by address or, with --navigate path, from the menu.
 func (d *Driver) open(page playwright.Page, c cand, path string) error {
 	if d.r.Navigate && len(c.screen.Params) == 0 {
@@ -251,13 +292,13 @@ func (d *Driver) open(page playwright.Page, c cand, path string) error {
 			if err := link.Click(); err != nil {
 				return err
 			}
-			return page.Locator(sel("screen:" + c.app.Name + "." + c.screen.Name)).WaitFor()
+			return shown(page, c)
 		}
 	}
 	if _, err := page.Goto(path); err != nil {
 		return err
 	}
-	return page.Locator(sel("screen:" + c.app.Name + "." + c.screen.Name)).WaitFor()
+	return shown(page, c)
 }
 
 // rowNode is the table or list node in whose row the place stands, or 0.
@@ -275,6 +316,9 @@ func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c c
 	resp, err := page.ExpectResponse(func(r playwright.Response) bool {
 		return r.Request().Method() == "GET" && urlPath(r.URL()) == dataPath
 	}, func() error { return d.open(page, c, path) })
+	if errors.Is(err, errNoScreen) {
+		return nil, "the place is hidden", nil
+	}
 	if err != nil {
 		return nil, "the screen did not open: " + err.Error(), nil
 	}
@@ -451,6 +495,9 @@ func (d *Driver) query(page playwright.Page, s *step, c cand, path string) (*rea
 	resp, err := page.ExpectResponse(func(r playwright.Response) bool {
 		return r.Request().Method() == "GET" && urlPath(r.URL()) == dataPath
 	}, func() error { return d.open(page, c, path) })
+	if errors.Is(err, errNoScreen) {
+		return nil, "the place is hidden", nil
+	}
 	if err != nil {
 		return nil, "the screen did not open: " + err.Error(), nil
 	}
