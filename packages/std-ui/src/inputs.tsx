@@ -69,11 +69,12 @@ interface TreeNode {
 
 /**
  * permissionTree groups the model's permissions by bounded context and type
- * (Context.Type.Method, or Type.Method in a flat model), with the groups first.
+ * (Context.Type.Method, or Type.Method in a flat model), with the groups
+ * first under groupsTitle, each named like a scope ("Drivers: driver desk").
  */
-export function permissionTree(perms: string[], groups: { name: string }[]): TreeNode[] {
+export function permissionTree(perms: string[], groups: { name: string }[], groupsTitle = "Permission groups"): TreeNode[] {
   const out: TreeNode[] = [];
-  if (groups.length) out.push({ key: "$groups", title: "*", children: groups.map((g) => ({ key: g.name, title: g.name })) });
+  if (groups.length) out.push({ key: "$groups", title: groupsTitle, children: groups.map((g) => ({ key: g.name, title: scopeLabel(g.name) })) });
   const byType = new Map<string, TreeNode>();
   const byCtx = new Map<string, TreeNode>();
   for (const p of perms) {
@@ -105,6 +106,7 @@ export function permissionTree(perms: string[], groups: { name: string }[]): Tre
 /** PermissionTree edits a set of permissions: the model's, from the manifest. */
 function PermissionTree({ value, onChange, rr }: Any) {
   const { manifest } = useScreen();
+  const t = useT();
   const perms = manifest?.permissions ?? [];
   const groups = manifest?.permissionGroups ?? [];
   const known = new Set([...perms, ...groups.map((g) => g.name)]);
@@ -112,7 +114,7 @@ function PermissionTree({ value, onChange, rr }: Any) {
   const checked = ((value ?? []) as string[]).filter((k) => known.has(k));
   return (
     <div {...rr.root}>
-      <Tree checkable selectable={false} defaultExpandAll treeData={permissionTree(perms, groups)} checkedKeys={checked}
+      <Tree checkable selectable={false} defaultExpandAll treeData={permissionTree(perms, groups, t("permissionGroups"))} checkedKeys={checked}
         onCheck={(keys) => onChange((Array.isArray(keys) ? keys : keys.checked).map(String).filter((k) => known.has(k)))} />
     </div>
   );

@@ -70,7 +70,8 @@ describe("clusters", () => {
 describe("typed inputs", () => {
   it("permissions are a tree by context and type, with the groups first", () => {
     const tree = permissionTree(["Drivers.Driver.Suspend", "Drivers.Driver.Count", "Job.Close"], [{ name: "Drivers.DriverAdmin" }]);
-    expect(tree.map((n) => n.title)).toEqual(["*", "Drivers", "Job"]);
+    expect(tree.map((n) => n.title)).toEqual(["Permission groups", "Drivers", "Job"]);
+    expect(tree[0].children![0]).toEqual({ key: "Drivers.DriverAdmin", title: "Drivers: driver admin" });
     expect(tree[1].children![0].children!.map((n) => n.key)).toEqual(["Drivers.Driver.Suspend", "Drivers.Driver.Count"]);
   });
 
