@@ -1,11 +1,11 @@
 // The app shell (plan 0033, §1.4): a sidebar on wide screens, a header and
 // a tab bar on phones, the user menu with the language and the theme, and
 // messages as toasts.
-import { Button, Dropdown, Grid, Layout, Typography, theme as antTheme } from "antd";
+import { Button, Dropdown, Layout, Typography, theme as antTheme } from "antd";
 import { type ReactNode } from "react";
 import { languages, useLang, useT, type ShellProps } from "@tycheg/reasonr-runtime";
 import { MenuMode } from "./menu";
-import { UiProvider, useTheme, type Mode } from "./theme";
+import { UiProvider, usePhone, useTheme, type Mode } from "./theme";
 
 const langNames: Record<string, string> = { en: "English", de: "Deutsch" };
 
@@ -19,8 +19,7 @@ export function Shell(props: ShellProps) {
 }
 
 function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
-  const screens = Grid.useBreakpoint();
-  const phone = !screens.md;
+  const phone = usePhone();
   const { token } = antTheme.useToken();
   const t = useT();
   const { lang, setLang } = useLang();
@@ -74,33 +73,28 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
   );
   // The page around the app: no browser margin, the theme's background.
   const page = <style>{`body { margin: 0; background: ${token.colorBgLayout}; }`}</style>;
-  if (phone) {
-    // On a phone the menu is a tab bar at the bottom (plan 0033).
-    return (
-      <Layout style={{ minHeight: "100vh" }}>
-        {page}
-        {header}
-        {toasts}
-        {body}
-        <nav data-rr="tabbar" style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 20, background: token.colorBgContainer,
-          borderTop: `1px solid ${token.colorBorderSecondary}`, paddingBottom: "env(safe-area-inset-bottom)" }}>
-          <MenuMode.Provider value="horizontal">{menu}</MenuMode.Provider>
-        </nav>
-      </Layout>
-    );
-  }
+  // On a phone the menu is a tab bar at the bottom (plan 0033). The screen
+  // keeps its place in the tree either way: a turned phone does not reload it.
   return (
     <Layout style={{ minHeight: "100vh" }}>
       {page}
-      <Layout.Sider theme="light" width={232} style={{ borderRight: `1px solid ${token.colorBorderSecondary}`, background: token.colorBgContainer }}>
-        <Typography.Title level={5} style={{ padding: "20px 24px 4px", margin: 0 }}>{title}</Typography.Title>
-        {menu}
-      </Layout.Sider>
+      {!phone && (
+        <Layout.Sider theme="light" width={232} style={{ borderRight: `1px solid ${token.colorBorderSecondary}`, background: token.colorBgContainer }}>
+          <Typography.Title level={5} style={{ padding: "20px 24px 4px", margin: 0 }}>{title}</Typography.Title>
+          {menu}
+        </Layout.Sider>
+      )}
       <Layout>
         {header}
         {toasts}
         {body}
       </Layout>
+      {phone && (
+        <nav data-rr="tabbar" style={{ position: "fixed", bottom: 0, left: 0, right: 0, zIndex: 20, background: token.colorBgContainer,
+          borderTop: `1px solid ${token.colorBorderSecondary}`, paddingBottom: "env(safe-area-inset-bottom)" }}>
+          <MenuMode.Provider value="horizontal">{menu}</MenuMode.Provider>
+        </nav>
+      )}
     </Layout>
   );
 }

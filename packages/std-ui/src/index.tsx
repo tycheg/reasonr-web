@@ -3,7 +3,7 @@
 // plugged in by replacing implementations one by one.
 import {
   Button as AButton, Card as ACard, Checkbox as ACheckbox, Descriptions, Flex, Form as AForm, Input, InputNumber,
-  Drawer, Grid, List as AList, Menu as AMenu, Modal, Pagination, Select as ASelect, Space, Table as ATable, Tabs as ATabs, Tag as ATag, theme as antTheme, Typography,
+  Drawer, List as AList, Menu as AMenu, Modal, Pagination, Select as ASelect, Space, Table as ATable, Tabs as ATabs, Tag as ATag, theme as antTheme, Typography,
 } from "antd";
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useLabel, useScreen, useT, type Item, type Page, type Paging, type Registry, type RowItem, type RR, type Sorting } from "@tycheg/reasonr-runtime";
@@ -11,9 +11,10 @@ import { useLabel, useScreen, useT, type Item, type Page, type Paging, type Regi
 import { inputs } from "./inputs";
 import { MenuMode } from "./menu";
 import { more, stateTone } from "./more";
+import { usePhone } from "./theme";
 
 export { Shell } from "./shell";
-export { UiProvider, useTheme, type Brand, type Mode, type ThemeState } from "./theme";
+export { UiProvider, useMedia, usePhone, useTheme, type Brand, type Mode, type ThemeState } from "./theme";
 
 type Any = Record<string, any>;
 
@@ -313,7 +314,7 @@ function Form(p: Any) {
 /** A button with a form in a dialog: Edit and Confirm. On a phone the dialog is a bottom sheet. */
 function Dialog(p: Any & { danger?: boolean }) {
   const [open, setOpen] = useState(false);
-  const phone = !Grid.useBreakpoint().md;
+  const phone = usePhone();
   const fields = (p.children ?? []) as Item[];
   const footer = <AButton type="primary" danger={p.danger} loading={p.busy} {...p.rr.submit}
     onClick={async () => { if (await p.submit()) setOpen(false); }}>{p.danger ? "Confirm" : "Save"}</AButton>;

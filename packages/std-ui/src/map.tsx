@@ -1,6 +1,6 @@
 // Map is a map of a query's rows on MapLibre GL (plan 0033, W3): a marker per
 // row at its position, captioned; the tiles come from the app manifest.
-import * as maplibregl from "maplibre-gl";
+import { maplibregl } from "./maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
 import { useScreen, useT, type MapTiles, type Page } from "@tycheg/reasonr-runtime";

@@ -1,10 +1,10 @@
 // The theme (plan 0033, §1): Ant Design's tokens over a light or a dark
 // scheme, chosen by the user or the system, a compact density on wide
 // screens and a comfortable one on phones, the catalog's language.
-import { ConfigProvider, Grid, theme as antTheme } from "antd";
+import { ConfigProvider, theme as antTheme } from "antd";
 import deDE from "antd/locale/de_DE";
 import enUS from "antd/locale/en_US";
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useLang } from "@tycheg/reasonr-runtime";
 
 export type Mode = "light" | "dark" | "system";
@@ -38,6 +38,29 @@ export function useTheme(): ThemeState {
   return useContext(ThemeContext);
 }
 
+/**
+ * useMedia is whether a media query matches now. Ant Design's breakpoints
+ * pass through every width when the theme's tokens change, and a layout that
+ * follows them remounts the screen; a media query changes only with the window.
+ */
+export function useMedia(query: string): boolean {
+  return useSyncExternalStore(
+    (on) => {
+      if (typeof matchMedia !== "function") return () => {};
+      const q = matchMedia(query);
+      q.addEventListener?.("change", on);
+      return () => q.removeEventListener?.("change", on);
+    },
+    () => typeof matchMedia === "function" && matchMedia(query).matches,
+    () => false,
+  );
+}
+
+/** usePhone is whether the window is narrower than a tablet (Ant Design's md). */
+export function usePhone(): boolean {
+  return !useMedia("(min-width: 768px)");
+}
+
 /** Brand colors: the primary color of the tokens; a tenant may override it. */
 export interface Brand {
   primary?: string;
@@ -47,7 +70,7 @@ export interface Brand {
 export function UiProvider({ brand, children }: { brand?: Brand; children: ReactNode }) {
   const [mode, setModeState] = useState<Mode>(savedMode);
   const [sysDark, setSysDark] = useState(systemDark);
-  const screens = Grid.useBreakpoint();
+  const wide = useMedia("(min-width: 992px)");
   const { lang } = useLang();
   useEffect(() => {
     if (typeof matchMedia !== "function") return;
@@ -67,13 +90,18 @@ export function UiProvider({ brand, children }: { brand?: Brand; children: React
       setModeState(m);
     },
   }), [mode, dark]);
-  const algorithm = [dark ? antTheme.darkAlgorithm : antTheme.defaultAlgorithm];
-  if (screens.lg) algorithm.push(antTheme.compactAlgorithm);
+  const primary = brand?.primary ?? "#2f6fed";
+  // The same tokens keep the same object: new ones restyle the whole catalog.
+  const theme = useMemo(() => ({
+    algorithm: [dark ? antTheme.darkAlgorithm : antTheme.defaultAlgorithm, ...(wide ? [antTheme.compactAlgorithm] : [])],
+    cssVar: {},
+    token: { colorPrimary: primary, borderRadius: 8, fontFamily: "Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" },
+  }), [dark, wide, primary]);
   return (
     <ThemeContext.Provider value={state}>
       <ConfigProvider
         locale={lang === "de" ? deDE : enUS}
-        theme={{ algorithm, cssVar: {}, token: { colorPrimary: brand?.primary ?? "#2f6fed", borderRadius: 8, fontFamily: "Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" } }}
+        theme={theme}
       >
         {children}
       </ConfigProvider>

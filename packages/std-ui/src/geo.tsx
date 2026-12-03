@@ -1,7 +1,7 @@
 // Shapes on a map (plan 0033, W3): routes, zones, H3 cells and a polygon
 // editor, on MapLibre GL with the tiles of the app manifest. The rows become
 // GeoJSON, so the shapes are pure functions of the data.
-import * as maplibregl from "maplibre-gl";
+import { maplibregl } from "./maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { cellToBoundary, isValidCell } from "h3-js";
 import { useEffect, useRef, useState } from "react";

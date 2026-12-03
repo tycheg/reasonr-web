@@ -52,7 +52,7 @@ vi.mock("maplibre-gl", () => {
       this.pts.push(p);
     }
   }
-  return { Map, Marker, Popup, LngLatBounds };
+  return { Map, Marker, Popup, LngLatBounds, setWorkerUrl: () => {} };
 });
 vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
 

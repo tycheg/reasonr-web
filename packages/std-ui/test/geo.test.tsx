@@ -3,7 +3,7 @@
 import { fireEvent, render } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-vi.mock("maplibre-gl", () => ({}));
+vi.mock("maplibre-gl", () => ({ setWorkerUrl: () => {} }));
 vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
 
 import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
