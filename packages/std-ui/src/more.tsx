@@ -198,8 +198,8 @@ function FileInput({ value, onChange, error, rr }: Any) {
     }
   };
   return (
-    <Space {...rr.root}>
-      <input ref={input} type="file" hidden onChange={(e) => void pick(e.target.files?.[0])} />
+    <Space {...rr.root} wrap>
+      <input ref={input} type="file" style={{ display: "none" }} onChange={(e) => void pick(e.target.files?.[0])} />
       <AButton loading={busy} danger={!!error || !!failed} onClick={() => input.current?.click()}>{t("upload")}</AButton>
       {name && <Typography.Text>{name}</Typography.Text>}
       {failed && <Typography.Text type="danger">{failed}</Typography.Text>}
@@ -252,7 +252,7 @@ function FilesInput({ value, onChange, error, rr }: Any) {
           </Space>
         ))}
       </Space>
-      <input ref={input} type="file" multiple hidden onChange={(e) => void pick(e.target.files)} />
+      <input ref={input} type="file" multiple style={{ display: "none" }} onChange={(e) => void pick(e.target.files)} />
       <Space>
         <AButton loading={busy} danger={!!error || !!failed} onClick={() => input.current?.click()}>{t("upload")}</AButton>
         {failed && <Typography.Text type="danger">{failed}</Typography.Text>}

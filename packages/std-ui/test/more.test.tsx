@@ -130,6 +130,8 @@ describe("files", () => {
     await waitFor(() => expect(onChange).toHaveBeenCalledWith("tok"));
     expect(upload).toHaveBeenCalledWith(file, "receipt.pdf");
     expect(container.querySelector('[data-rr="in"]')!.textContent).toContain("receipt.pdf");
+    // The native input stays out of sight: the theme's styles show [hidden] inputs.
+    expect((input as HTMLElement).style.display).toBe("none");
   });
 
   it("several files: a new upload adds its token, a removed file leaves", async () => {
