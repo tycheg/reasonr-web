@@ -12,10 +12,10 @@ github.com/pmezard/go-difflib v1.0.0 h1:4DBwDE0NGyQoBHbLQYPwSUPoCMWR5BEzIk/f1lZb
 github.com/pmezard/go-difflib v1.0.0/go.mod h1:iKH77koFhYxTK1pcRnkKkqfTogsbg7gZNVY4sRDYZ/4=
 github.com/stretchr/testify v1.8.4 h1:CcVxjf3Q8PM0mHUKJCdn+eZZtm5yQwehR5yeSVQQcUk=
 github.com/stretchr/testify v1.8.4/go.mod h1:sz/lmYIOXD/1dqDmKjjqLyZ2RngseejIcXlSw2iwfAo=
-github.com/tycheg/reasonr-compiler v0.3.3 h1:2y9n/V082LAxbBazsybGJmu5QTJRjRV+8jbGHrhq67k=
-github.com/tycheg/reasonr-compiler v0.3.3/go.mod h1:uyP8UDIJ/u6kTRLtVNuKZOYqPjmFlb60CGhvl9kY1oQ=
-github.com/tycheg/reasonr-engine v0.3.1 h1:kgik12kPa3Ke5BzpPP/zwu034jbJ2lD6+fk6PwwVjag=
-github.com/tycheg/reasonr-engine v0.3.1/go.mod h1:FByASlp9pZRR/Ee9g7M2Z5Ce6UYc0+v7z2q85Ph9ff0=
+github.com/tycheg/reasonr-compiler v0.4.0 h1:2zD+g/ffhiW4ZC9bqVCG9zXdjrqu+qxAFYVHkUh5c3o=
+github.com/tycheg/reasonr-compiler v0.4.0/go.mod h1:uyP8UDIJ/u6kTRLtVNuKZOYqPjmFlb60CGhvl9kY1oQ=
+github.com/tycheg/reasonr-engine v0.4.0 h1:QIP/xzntRNhWSSTOHkvwpgJhkyCXJhWR2o06AJ+Kr9g=
+github.com/tycheg/reasonr-engine v0.4.0/go.mod h1:Aij+HgMvNrJaCaKJJK8dc8Tcmkr9TSrRkh5ixz7pxSQ=
 github.com/tycheg/reasonr-engine/port v0.3.0 h1:h9A6rRUxOQS2RBdjrHxxA4vvfM9vX/Le4+/00XtN/tQ=
 github.com/tycheg/reasonr-engine/port v0.3.0/go.mod h1:LbU8trZFkH6F0m/zZBUgUDNO6j1eSypL4MdGeE+WNLQ=
 go.mongodb.org/mongo-driver v1.17.10 h1:kdAgQvu8TROXZpSkJQd5wzfaNCCrMbpZyKFtQ6qkPCE=
