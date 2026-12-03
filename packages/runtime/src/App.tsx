@@ -5,7 +5,7 @@ import { Api, ApiError } from "./api";
 import { renderRoot, ScreenView, type Msg, type Registry, type ScreenEnv } from "./render";
 import { loadSession, oidcCallback, oidcLogin, saveSession, testSession, type Session } from "./session";
 import { detectLang, LangContext, saveLang, type Lang } from "./i18n";
-import type { Login, Manifest, Screen, ScreenData, Value } from "./types";
+import type { Login, Manifest, Node, Screen, ScreenData, Value } from "./types";
 
 export interface AppProps {
   /** Primitive implementations: the module's own over the catalog. */
@@ -125,7 +125,7 @@ export function App({ primitives, base = "", shell }: AppProps) {
     return <p>Sign-in is not configured: ingress.ui.auth.oidc</p>;
   }
   if (!manifest) return <p>…</p>;
-  const screen = route.screen || Object.keys(manifest.screens)[0] || "";
+  const screen = route.screen || startScreen(manifest);
   const messages = (
     <div data-rr="messages">
       {msgs.map((m) => (
@@ -279,6 +279,24 @@ export interface Change {
 export function touches(c: Change, reads: string[] | undefined): boolean {
   if (!c.types || !reads?.length) return true;
   return c.types.some((t) => reads.includes(t));
+}
+
+/**
+ * startScreen is the screen an app opens on: the first one of its layout
+ * (the menu) the user may see. Screens in the manifest are by name, and the
+ * first by name may be a card that needs its record.
+ */
+function startScreen(m: Manifest): string {
+  const states = m.states ?? {};
+  const first = (nodes: Node[] | undefined): string | undefined => {
+    for (const n of nodes ?? []) {
+      if (states[String(n.id)]?.hidden) continue;
+      const s = n.to?.screen ?? first(n.children);
+      if (s) return s;
+    }
+    return undefined;
+  };
+  return first(m.nodes) ?? Object.keys(m.screens)[0] ?? "";
 }
 
 /** How long a notification and an error stay on the screen (ms). */

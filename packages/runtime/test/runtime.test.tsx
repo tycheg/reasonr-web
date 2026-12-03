@@ -18,6 +18,7 @@ type Call = { method: string; url: string; body?: unknown; auth?: string };
 let calls: Call[] = [];
 let liveOrders = false;
 let rejected: unknown = null;
+let appStates: Record<string, unknown> | undefined;
 
 /** The orders screen with its table bound live: true. */
 function liveView() {
@@ -51,7 +52,7 @@ beforeEach(() => {
     calls.push(call);
     const p = url.pathname;
     if (p === "/app/_login") return respond({ test: true });
-    if (p === "/app/Admin") return respond(manifest);
+    if (p === "/app/Admin") return respond({ ...manifest, states: appStates });
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrder.")) return respond(orderView);
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : ordersView);
     if (call.method === "POST") return respond(rejected ?? { status: "accepted", position: "7", notifications: [] });
@@ -64,6 +65,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   rejected = null;
+  appStates = undefined;
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });
@@ -88,6 +90,17 @@ describe("web runtime", () => {
     const dataCall = calls.find((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrder?"));
     expect(dataCall?.url).toContain(`orderId=${o1}`);
     expect(dataCall?.auth).toBe("Test actor=Staff:s1, role=admin");
+  });
+
+  it("an app opens on the first menu item the user may see", async () => {
+    open("/ui/Admin");
+    await waitFor(() => expect(rr("screen:Admin.Ordering.AdminOrders")).not.toBeNull());
+    cleanup();
+    calls = [];
+    appStates = { "2": { hidden: true } };
+    open("/ui/Admin");
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/app/Admin/screens/Dispatch.NewDriver."))).toBe(true));
+    expect(calls.some((c) => c.url.startsWith("/app/Admin/screens/Ordering.AdminOrders."))).toBe(false);
   });
 
   it("sends a place command: the target and inputs with initial values from the data", async () => {
