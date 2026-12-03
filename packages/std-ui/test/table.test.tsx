@@ -41,6 +41,11 @@ describe("table", () => {
     expect(set).toHaveBeenLastCalledWith(undefined);
   });
 
+  it("no order chosen is the first one", () => {
+    const { container } = show({ sorting: { param: "order", orders: ["name", "nameDesc"], set: () => {} } });
+    expect(container.querySelector("th")?.getAttribute("aria-sort")).toBe("ascending");
+  });
+
   it("does not show the order's input as a filter", () => {
     const { container } = show({ sorting: { param: "order", orders: ["name"], set: () => {} } });
     expect(container.querySelector('[data-rr="filter:order"]')).toBeNull();

@@ -170,7 +170,7 @@ describe("web runtime", () => {
     expect(JSON.parse(new URLSearchParams(q.url.split("?")[1]).get("args")!)).toEqual({ wanted: "searching", pageReq: { size: 20, cursor: null, number: 2 } });
   });
 
-  it("a column header chooses the order of @sorts, from the first page", async () => {
+  it("a column header chooses the order of @sorts, from the first page; none chosen is the first", async () => {
     sortedOrders = true;
     open("/ui/Admin/Ordering.AdminOrders");
     await waitFor(() => expect(document.querySelector("th.ant-table-column-has-sorters")).not.toBeNull());
@@ -178,7 +178,7 @@ describe("web runtime", () => {
     fireEvent.click(document.querySelector("th.ant-table-column-has-sorters")!);
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders/3?"))).toBe(true));
     const q = calls.find((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders/3?"))!;
-    expect(JSON.parse(new URLSearchParams(q.url.split("?")[1]).get("args")!)).toEqual({ wanted: "placedAt", pageReq: { size: 20, cursor: null, number: 1 } });
+    expect(JSON.parse(new URLSearchParams(q.url.split("?")[1]).get("args")!)).toEqual({ wanted: "placedAtDesc", pageReq: { size: 20, cursor: null, number: 1 } });
   });
 
   it("an own primitive implementation overrides the catalog one", async () => {

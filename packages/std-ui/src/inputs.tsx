@@ -155,7 +155,7 @@ function Color({ value, rr }: Any) {
 /** ColorInput chooses a color from a palette; the value is its hex code, #RRGGBB. */
 function ColorInput({ value, onChange, rr }: Any) {
   return (
-    <ColorPicker {...rr.root} showText format="hex" disabledAlpha value={hexColor(value) ?? null}
+    <ColorPicker {...rr.root} showText={() => hexColor(value) ?? "—"} format="hex" disabledAlpha value={hexColor(value) ?? null}
       onChangeComplete={(c) => onChange(c.toHexString().slice(0, 7).toUpperCase())} />
   );
 }

@@ -153,7 +153,9 @@ function sortable(c: RowItem<Any>, sorting?: Sorting): Any {
   if (!c.field) return {};
   const up = orders.includes(c.field), down = orders.includes(c.field + "Desc");
   if (!up && !down) return {};
-  const order = sorting!.current === c.field ? "ascend" : sorting!.current === c.field + "Desc" ? "descend" : null;
+  // No order chosen is the first one.
+  const current = sorting!.current ?? orders[0];
+  const order = current === c.field ? "ascend" : current === c.field + "Desc" ? "descend" : null;
   return { sorter: true, sortOrder: order, sortDirections: [...(up ? ["ascend"] : []), ...(down ? ["descend"] : [])] };
 }
 
