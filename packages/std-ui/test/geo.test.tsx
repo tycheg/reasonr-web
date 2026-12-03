@@ -74,6 +74,18 @@ describe("typed inputs", () => {
     expect(tree[1].children![0].children!.map((n) => n.key)).toEqual(["Drivers.Driver.Suspend", "Drivers.Driver.Count"]);
   });
 
+  it("a permission tree names types and methods in words", () => {
+    const tree = permissionTree(["Fleet.VehicleMake.UpdateContacts"], []);
+    expect(tree[0].children![0].title).toBe("Vehicle make");
+    expect(tree[0].children![0].children![0].title).toBe("Update contacts");
+  });
+
+  it("a role's permissions show the type and the method", () => {
+    const { Items } = primitives;
+    const { container } = show(<Items value={["Organization.Employee.UpdateContacts", "Organization.*"]} type="set<Permission>" rr={rr("perms")} />, env({}));
+    expect(container.textContent).toBe("Employee: Update contactsOrganization.*");
+  });
+
   it("a permission tree checks the role's permissions", () => {
     const { PermissionTree } = primitives;
     const onChange = vi.fn();

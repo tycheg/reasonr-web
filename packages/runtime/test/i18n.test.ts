@@ -16,6 +16,7 @@ describe("formatValue", () => {
     expect(formatValue("decimal", "1234.25", "de")).toBe("1.234,25");
     expect(formatValue("int", 12000, "en")).toBe("12,000");
     expect(formatValue("bool", true, "de")).toBe("Ja");
+    expect(formatValue("Permission", "Organization.Employee.UpdateContacts", "en")).toBe("Employee: Update contacts");
     expect(formatValue("string", "Austin", "de")).toBe("Austin");
     expect(formatValue(undefined, null, "en")).toBe("");
     expect(formatValue("Point", { lat: 1, lon: 2 }, "en")).toBe('{"lat":1,"lon":2}');

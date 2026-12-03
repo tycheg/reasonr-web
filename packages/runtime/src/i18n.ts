@@ -106,10 +106,26 @@ function isMoney(v: unknown): v is { amount: string | number; currency: string }
     typeof (v as { currency: unknown }).currency === "string";
 }
 
+/** humanize makes a name readable: UpdateContacts — Update contacts. */
+export function humanize(name: string): string {
+  return name.replace(/(?<=.)[A-Z]/g, (c) => " " + c.toLowerCase()).replace(/^./, (c) => c.toUpperCase());
+}
+
+/**
+ * permissionLabel is a permission as the type and the method:
+ * Organization.Employee.UpdateContacts — Employee: Update contacts. A
+ * permission group stays as it is.
+ */
+export function permissionLabel(p: string): string {
+  const parts = p.split(".");
+  if (parts.length < 2 || parts.some((x) => !/^[A-Za-z]\w*$/.test(x))) return p;
+  return `${humanize(parts[parts.length - 2])}: ${humanize(parts[parts.length - 1])}`;
+}
+
 /**
  * formatValue formats a value by its ReasonR type for display: dates,
  * timestamps, numbers and money (a value with amount and currency) by the
- * language; other objects as JSON.
+ * language, permissions as the type and the method; other objects as JSON.
  */
 export function formatValue(type: string | undefined, value: Value, lang: Lang): string {
   if (value === null || value === undefined) return "";
@@ -124,6 +140,7 @@ export function formatValue(type: string | undefined, value: Value, lang: Lang):
     }
   }
   if (typeof value === "string") {
+    if (t === "Permission") return permissionLabel(value);
     if (t === "timestamp") {
       const d = new Date(value);
       return isNaN(d.getTime()) ? value : new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeStyle: "short" }).format(d);

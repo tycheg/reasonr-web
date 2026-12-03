@@ -3,7 +3,7 @@
 import { Button as AButton, InputNumber, Select as ASelect, Space, TimePicker, Tree, Typography } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
-import { useScreen, useT, type FileValue } from "@tycheg/reasonr-runtime";
+import { humanize, useScreen, useT, type FileValue } from "@tycheg/reasonr-runtime";
 
 type Any = Record<string, any>;
 
@@ -81,7 +81,7 @@ export function permissionTree(perms: string[], groups: { name: string }[]): Tre
     const type = parts.join(".");
     let tn = byType.get(type);
     if (!tn) {
-      tn = { key: "$" + type, title: parts[parts.length - 1] ?? type, children: [] };
+      tn = { key: "$" + type, title: humanize(parts[parts.length - 1] ?? type), children: [] };
       byType.set(type, tn);
       if (parts.length > 1) {
         const ctx = parts.slice(0, -1).join(".");
@@ -96,7 +96,7 @@ export function permissionTree(perms: string[], groups: { name: string }[]): Tre
         out.push(tn);
       }
     }
-    tn.children!.push({ key: p, title: method });
+    tn.children!.push({ key: p, title: humanize(method) });
   }
   return out;
 }
