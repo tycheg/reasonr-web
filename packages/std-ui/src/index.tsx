@@ -3,7 +3,7 @@
 // plugged in by replacing implementations one by one.
 import {
   Button as AButton, Card as ACard, Checkbox as ACheckbox, Descriptions, Flex, Form as AForm, Input, InputNumber,
-  Drawer, Grid, List as AList, Menu as AMenu, Modal, Select as ASelect, Space, Table as ATable, Tag as ATag, theme as antTheme, Typography,
+  Drawer, Grid, List as AList, Menu as AMenu, Modal, Select as ASelect, Space, Table as ATable, Tabs as ATabs, Tag as ATag, theme as antTheme, Typography,
 } from "antd";
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
 import { useLabel, useScreen, useT, type Item, type Page, type Registry, type RowItem, type RR } from "@tycheg/reasonr-runtime";
@@ -28,8 +28,12 @@ function Menu({ children }: { children?: Item[] }) {
     style={mode === "horizontal" ? { justifyContent: "center", borderBottom: 0 } : undefined} />;
 }
 
+/** Tabs: each tab is a link to its screen, and the open screen's tab is active. */
 function Tabs({ children }: { children?: Item[] }) {
-  return <Space>{items(children)}</Space>;
+  const { view } = useScreen();
+  const list = children ?? [];
+  const active = list.find((it) => it.screen === view.screen)?.key;
+  return <ATabs className="rr-tabs" activeKey={active} items={list.map((it) => ({ key: it.key, label: it.node }))} />;
 }
 
 function Link({ href, go, caption, rr }: { href: string; go(): void; caption?: string; rr: RR }) {

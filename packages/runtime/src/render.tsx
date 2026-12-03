@@ -12,6 +12,8 @@ export interface Item {
   key: string;
   label?: string;
   node: ReactNode;
+  /** The screen of a navigation item: a child of Menu or Tabs. */
+  screen?: string;
 }
 
 /** An element of a row part: a caption and the row rendering. */
@@ -304,7 +306,7 @@ function items(env: ScreenEnv, owner: Node, nodes: Node[] | undefined, s: Scope,
       },
     }));
   }
-  return list.filter((c) => visible(env, c, s)).map((c) => ({ key: String(c.id), label: c.label, node: renderNode(env, c, s) }));
+  return list.filter((c) => visible(env, c, s)).map((c) => ({ key: String(c.id), label: c.label, node: renderNode(env, c, s), screen: c.to?.screen }));
 }
 
 function Primitive({ env, n, s, extra }: { env: ScreenEnv; n: Node; s: Scope; extra: Record<string, unknown> }) {

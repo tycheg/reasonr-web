@@ -61,6 +61,7 @@ function Frame({ title, user, menu, messages, content, onLogout }: ShellProps) {
         box-shadow: ${token.boxShadowSecondary}; border-radius: ${token.borderRadiusLG}px; border-left: 3px solid ${token.colorInfo};
         padding: 10px 14px; margin-bottom: 8px; pointer-events: auto; display: flex; gap: 12px; align-items: flex-start; }
         [data-rr="toasts"] [data-rr="messages"] > .rr-error { border-left-color: ${token.colorError}; }
+        .rr-tabs .ant-tabs-tab a { color: inherit; }
         [data-rr="toasts"] [data-rr="close"] { margin-left: auto; padding: 0; border: 0; background: none; cursor: pointer;
         color: ${token.colorTextSecondary}; font-size: 16px; line-height: 20px; }`}</style>
       {messages}
