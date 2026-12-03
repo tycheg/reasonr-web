@@ -229,6 +229,15 @@ describe("web runtime", () => {
       vi.useRealTimers();
     }
   });
+  it("a refused argument reads as its field and the rule", async () => {
+    rejected = { status: "rejected", errors: [{ name: "invalidArgument", args: { path: "orderRoute.from", rule: "required" } }] };
+    open(`/ui/Admin/Ordering.AdminOrder?orderId=${o1}`);
+    await waitFor(() => expect(rr("open:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    fireEvent.click(rr("open:Admin.AdminOrder:Order.Edit")!);
+    await waitFor(() => expect(rr("submit:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    fireEvent.click(rr("submit:Admin.AdminOrder:Order.Edit")!);
+    await waitFor(() => expect(rr("error:invalidArgument")?.textContent).toContain("Order route: required"));
+  });
   it("an error toast shows the text, closes and goes away by itself", async () => {
     rejected = { status: "rejected", errors: [{ name: "tooFar", args: {} }] };
     const say = async () => {

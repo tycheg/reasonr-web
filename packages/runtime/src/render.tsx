@@ -5,7 +5,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import type { Api } from "./api";
 import type { Arg, BusinessError, Manifest, Node, NodeState, Notification, Screen, TypeView, Value } from "./types";
-import { formatValue, useLang } from "./i18n";
+import { formatValue, humanize, useLang, useT } from "./i18n";
 
 /** An element of a part or of a primitive's children: a caption and a node. */
 export interface Item {
@@ -577,6 +577,16 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const form = useForm(n, s, false);
   const [busy, setBusy] = useState(false);
   const [errors, setErrors] = useState<string[]>([]);
+  const t = useT();
+  // An argument the engine refuses reads as its field and the rule: "Region
+  // name: required".
+  const text = (e: BusinessError) => {
+    const path = e.args?.path;
+    if (e.name !== "invalidArgument" || typeof path !== "string" || !path) return message(env, e);
+    const head = path.split(/[.[]/)[0];
+    const f = (n.children ?? []).find((c) => c.kind === "field" && c.field === head);
+    return `${f?.label ?? humanize(head)}: ${t("rule." + String(e.args?.rule ?? ""))}`;
+  };
   const submit = async (): Promise<boolean> => {
     const b = n.bind!;
     const value = (a: Arg) => (a.input ? (form.values[a.name] ?? (a.from === "input" ? a.value : resolve(env, a, s))) : resolve(env, a, s));
@@ -592,11 +602,11 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
       if (r.status !== "accepted") {
         const fieldErrs: Record<string, string> = {};
         for (const e of r.errors ?? []) {
-          env.say({ kind: "error", name: e.name, text: message(env, e) });
+          env.say({ kind: "error", name: e.name, text: text(e) });
           if (e.name === "invalidArgument" && typeof e.args?.path === "string") fieldErrs[e.args.path] = String(e.args.rule ?? "");
         }
         form.setErrors(fieldErrs);
-        setErrors((r.errors ?? []).map((e) => message(env, e)));
+        setErrors((r.errors ?? []).map(text));
         return false;
       }
       for (const nt of r.notifications ?? []) env.say({ kind: "notification", name: nt.name, text: message(env, nt) });

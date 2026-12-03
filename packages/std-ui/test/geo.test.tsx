@@ -8,7 +8,7 @@ vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
 
 import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
 import { primitives } from "@tycheg/reasonr-std-ui";
-import { bounds, cells, edit, line, point, routes, zones } from "../src/geo";
+import { bounds, cells, edit, line, routes, zones } from "../src/geo";
 import { days, hexColor, permissionTree } from "../src/inputs";
 import { cluster, type Point } from "../src/map";
 
@@ -50,13 +50,6 @@ describe("shapes", () => {
     expect(fc.features.map((f) => f.properties.level)).toEqual([1, 0.5]);
     expect((fc.features[0].geometry.coordinates as number[][][])[0]).toHaveLength(7);
   });
-  it("a point needs a valid lat and lon", () => {
-    expect(point({ lat: 30.2672, lon: -97.7431 })).toEqual({ lat: 30.2672, lon: -97.7431 });
-    expect(point({ lat: 91, lon: 0 })).toBeUndefined();
-    expect(point({ lat: 1 })).toBeUndefined();
-    expect(point(undefined)).toBeUndefined();
-  });
-
   it("a polygon is drawn point by point, moved and cleared", () => {
     let p = edit(undefined, { add: [1, 2] });
     p = edit(p, { add: [3, 4] });

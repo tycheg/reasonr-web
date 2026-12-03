@@ -1,9 +1,10 @@
 // Typed inputs and media of plan 0033: money, a week's opening hours, a
-// role's permissions as a tree, an audio player; a color as a hex code.
+// role's permissions as a tree, an audio player; a color as a hex code, a
+// time zone and a country chosen by name.
 import { Button as AButton, ColorPicker, InputNumber, Select as ASelect, Space, TimePicker, Tree, Typography } from "antd";
 import dayjs from "dayjs";
-import { useEffect, useState } from "react";
-import { humanize, useScreen, useT, type FileValue } from "@tycheg/reasonr-runtime";
+import { useEffect, useMemo, useState } from "react";
+import { humanize, useLang, useScreen, useT, type FileValue } from "@tycheg/reasonr-runtime";
 
 type Any = Record<string, any>;
 
@@ -160,4 +161,50 @@ function ColorInput({ value, onChange, rr }: Any) {
   );
 }
 
-export const inputs = { MoneyInput, WeekScheduleInput, PermissionTree, AudioPlayer, Color, ColorInput };
+/** zones are the IANA time zones the browser knows, UTC first. */
+export function zones(): string[] {
+  const all = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  return ["UTC", ...all.filter((z) => z !== "UTC")];
+}
+
+/** ZoneInput chooses a time zone from the IANA database by its name: America/Chicago. */
+function ZoneInput({ value, onChange, error, rr }: Any) {
+  const [options] = useState(() => zones().map((z) => ({ value: z, label: z.replace(/_/g, " ") })));
+  return (
+    <ASelect {...rr.root} showSearch allowClear style={{ minWidth: 260 }} status={error ? "error" : undefined}
+      value={(value as string | undefined) || undefined} options={options} optionFilterProp="label"
+      onChange={(v) => onChange(v ?? undefined)} />
+  );
+}
+
+// Codes of ISO 3166-1 alpha-2 with a name that are not countries: unions,
+// groups of regions, private use.
+const notCountries = new Set(["EU", "EZ", "UN", "QO", "XA", "XB", "ZZ"]);
+
+/** countries are the ISO 3166-1 alpha-2 codes with their names in a language, by name. */
+export function countries(lang: string): { value: string; label: string }[] {
+  if (typeof Intl.DisplayNames !== "function") return [];
+  const names = new Intl.DisplayNames([lang], { type: "region", fallback: "none" });
+  const out: { value: string; label: string }[] = [];
+  for (let a = 65; a <= 90; a++) {
+    for (let b = 65; b <= 90; b++) {
+      const code = String.fromCharCode(a, b);
+      const name = notCountries.has(code) ? undefined : names.of(code);
+      if (name) out.push({ value: code, label: `${name} (${code})` });
+    }
+  }
+  return out.sort((x, y) => x.label.localeCompare(y.label, lang));
+}
+
+/** CountryInput chooses a country by its name; the value is its ISO 3166-1 alpha-2 code: US. */
+function CountryInput({ value, onChange, error, rr }: Any) {
+  const { lang } = useLang();
+  const options = useMemo(() => countries(lang), [lang]);
+  return (
+    <ASelect {...rr.root} showSearch allowClear style={{ minWidth: 260 }} status={error ? "error" : undefined}
+      value={(value as string | undefined) || undefined} options={options} optionFilterProp="label"
+      onChange={(v) => onChange(v ?? undefined)} />
+  );
+}
+
+export const inputs = { MoneyInput, WeekScheduleInput, PermissionTree, AudioPlayer, Color, ColorInput, ZoneInput, CountryInput };

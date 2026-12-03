@@ -469,7 +469,7 @@ function ListInput({ value, onChange, type, rr }: Any) {
 }
 
 // The maps load MapLibre only on a screen that shows one.
-function lazyMap(name: "Map" | "RouteMap" | "ZoneMap" | "CellMap" | "PolygonEditor" | "PointInput") {
+function lazyMap(name: "Map" | "RouteMap" | "ZoneMap" | "CellMap" | "PolygonEditor") {
   const L = lazy(() => (name === "Map" ? import("./map") : import("./geo")).then((m) => ({ default: (m as Any)[name] })));
   return function M(p: Any) {
     return (
@@ -485,7 +485,6 @@ const RouteMap = lazyMap("RouteMap");
 const ZoneMap = lazyMap("ZoneMap");
 const CellMap = lazyMap("CellMap");
 const PolygonEditor = lazyMap("PolygonEditor");
-const PointInput = lazyMap("PointInput");
 
 /** The standard catalog implementations by the primitive names of std/ui.rr. */
 export const primitives: Registry = {
@@ -497,5 +496,5 @@ export const primitives: Registry = {
   EntityPicker, Group, ListInput,
   ...more,
   ...inputs,
-  Map, RouteMap, ZoneMap, CellMap, PolygonEditor, PointInput,
+  Map, RouteMap, ZoneMap, CellMap, PolygonEditor,
 };
