@@ -14,13 +14,35 @@ export interface Item {
   node: ReactNode;
   /** The screen of a navigation item: a child of Menu or Tabs. */
   screen?: string;
+  /** The field or parameter the element shows or enters. */
+  field?: string;
 }
 
 /** An element of a row part: a caption and the row rendering. */
 export interface RowItem<Row> {
   key: string;
   label?: string;
+  /** The row field the element shows: a column's. */
+  field?: string;
   render(row: Row, index: number): ReactNode;
+}
+
+/** Pages by number (Table pages): the page shown, going to another. */
+export interface Paging {
+  number: number;
+  goTo(number: number): void;
+}
+
+/**
+ * The query's order among its @sorts (plan 0026): the names of the orders,
+ * the chosen one (undefined — the first) and choosing one.
+ */
+export interface Sorting {
+  /** The query parameter that chooses the order. */
+  param: string;
+  orders: string[];
+  current?: string;
+  set(order: string | undefined): void;
 }
 
 /** The attributes of an element label (data-rr). */
@@ -300,13 +322,14 @@ function items(env: ScreenEnv, owner: Node, nodes: Node[] | undefined, s: Scope,
     return list.map((c) => ({
       key: String(c.id),
       label: c.label,
+      field: c.field,
       render: (row: Value, index: number) => {
         const rs: Scope = { ...s, value: row, rows: new Map(s.rows).set(rowNode, { value: row, index }) };
         return renderNode(env, c, rs);
       },
     }));
   }
-  return list.filter((c) => visible(env, c, s)).map((c) => ({ key: String(c.id), label: c.label, node: renderNode(env, c, s), screen: c.to?.screen }));
+  return list.filter((c) => visible(env, c, s)).map((c) => ({ key: String(c.id), label: c.label, node: renderNode(env, c, s), screen: c.to?.screen, field: c.field }));
 }
 
 function Primitive({ env, n, s, extra }: { env: ScreenEnv; n: Node; s: Scope; extra: Record<string, unknown> }) {
@@ -390,28 +413,32 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const [loading, setLoading] = useState(false);
   const filters = useForm(n, s, true);
   const page = n.bind?.result?.startsWith("page<");
+  // Pages by number (Table pages): the server's data is the first page.
+  const pages = page && (n.params ?? []).find((p) => p.name === "pages")?.value?.value === true;
+  const [number, setNumber] = useState(1);
   useEffect(() => {
     setData(st?.data);
     setRows(st?.rows);
     setErrors(st?.errors);
+    setNumber(1);
   }, [st]);
-  const args = (cursor: string | null, values = filters.values): Record<string, Value> => {
+  const args = (cursor: string | null, values = filters.values, num?: number): Record<string, Value> => {
     const out: Record<string, Value> = {};
     for (const a of n.bind?.args ?? []) {
       let v: Value;
       if (a.from === "primitive") {
         const size = (n.params ?? []).find((p) => p.name === "size")?.value?.value ?? 20;
-        v = { size, cursor };
+        v = num ? { size, cursor, number: num } : { size, cursor };
       } else if (a.input) v = values[a.name] ?? a.value;
       else v = resolve(env, a, s);
       if (v !== undefined) out[a.name] = v;
     }
     return out;
   };
-  const refetch = async (cursor: string | null, append: boolean, values?: Record<string, Value>) => {
+  const refetch = async (cursor: string | null, append: boolean, values?: Record<string, Value>, num?: number) => {
     setLoading(true);
     try {
-      const r = await env.api.query(env.manifest.app, env.view.screen, n.id, args(cursor, values));
+      const r = await env.api.query(env.manifest.app, env.view.screen, n.id, args(cursor, values, num));
       if (append && page && data && r.data) {
         const prev = data as { items: Value[] };
         const next = r.data as { items: Value[]; next: string | null };
@@ -428,7 +455,23 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   };
   // New filter values come as an argument: the form state updates only at
   // the next render.
-  filters.onChange = (values) => void refetch(null, false, values);
+  filters.onChange = (values) => {
+    setNumber(1);
+    void refetch(null, false, values, pages ? 1 : undefined);
+  };
+  const paging: Paging | undefined = pages
+    ? { number, goTo: (k) => { setNumber(k); void refetch(null, false, undefined, k); } }
+    : undefined;
+  // The input of the query's @sorts enumeration: a table's column headers.
+  const sortArg = (n.bind?.args ?? []).find((a) => a.input && a.sort);
+  const sorting: Sorting | undefined = sortArg
+    ? {
+        param: sortArg.name,
+        orders: env.view.types?.[sortArg.type.replace(/\?$/, "")]?.values ?? [],
+        current: (filters.values[sortArg.name] ?? sortArg.value) as string | undefined,
+        set: (order) => filters.set([sortArg.name], order as Value),
+      }
+    : undefined;
   // The filter by an enumeration, for totals shown as tabs (plan 0026): the
   // input argument of that type.
   const inputOf = (type: string) => (n.bind?.args ?? []).find((a) => a.input && (a.type === type || a.type === type + "?"));
@@ -459,7 +502,7 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
           env={local}
           n={n}
           s={inner}
-          extra={{ data, loading, hasMore: !!next, loadMore: () => next && void refetch(next, true), errors, filter }}
+          extra={{ data, loading, hasMore: !!next, loadMore: () => next && void refetch(next, true), errors, filter, paging, sorting }}
         />
       </div>
     </EnvContext.Provider>

@@ -1,6 +1,6 @@
 // Typed inputs and media of plan 0033: money, a week's opening hours, a
-// role's permissions as a tree, and an audio player.
-import { Button as AButton, InputNumber, Select as ASelect, Space, TimePicker, Tree, Typography } from "antd";
+// role's permissions as a tree, an audio player; a color as a hex code.
+import { Button as AButton, ColorPicker, InputNumber, Select as ASelect, Space, TimePicker, Tree, Typography } from "antd";
 import dayjs from "dayjs";
 import { useEffect, useState } from "react";
 import { humanize, useScreen, useT, type FileValue } from "@tycheg/reasonr-runtime";
@@ -134,4 +134,30 @@ function AudioPlayer({ value, rr }: Any) {
   return <audio {...rr.root} controls autoPlay src={url} title={f.name} />;
 }
 
-export const inputs = { MoneyInput, WeekScheduleInput, PermissionTree, AudioPlayer };
+/** hexColor is a color written as #RRGGBB, or undefined for any other text. */
+export function hexColor(v: unknown): string | undefined {
+  const s = typeof v === "string" ? v.trim() : "";
+  return /^#[0-9a-fA-F]{6}$/.test(s) ? s.toUpperCase() : undefined;
+}
+
+/** Color shows a hex code with its swatch; other text as it is. */
+function Color({ value, rr }: Any) {
+  if (value === null || value === undefined || value === "") return null;
+  const hex = hexColor(value);
+  return (
+    <Space {...rr.root} size={6}>
+      {hex && <span data-rr-swatch style={{ display: "inline-block", width: 14, height: 14, borderRadius: 3, background: hex, border: "1px solid rgba(128,128,128,.4)", verticalAlign: "middle" }} />}
+      <span>{String(value)}</span>
+    </Space>
+  );
+}
+
+/** ColorInput chooses a color from a palette; the value is its hex code, #RRGGBB. */
+function ColorInput({ value, onChange, rr }: Any) {
+  return (
+    <ColorPicker {...rr.root} showText format="hex" disabledAlpha value={hexColor(value) ?? null}
+      onChangeComplete={(c) => onChange(c.toHexString().slice(0, 7).toUpperCase())} />
+  );
+}
+
+export const inputs = { MoneyInput, WeekScheduleInput, PermissionTree, AudioPlayer, Color, ColorInput };

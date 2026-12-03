@@ -8,8 +8,8 @@ vi.mock("maplibre-gl/dist/maplibre-gl.css", () => ({}));
 
 import { ScreenContext, type ScreenEnv } from "@tycheg/reasonr-runtime";
 import { primitives } from "@tycheg/reasonr-std-ui";
-import { bounds, cells, edit, line, routes, zones } from "../src/geo";
-import { days, permissionTree } from "../src/inputs";
+import { bounds, cells, edit, line, point, routes, zones } from "../src/geo";
+import { days, hexColor, permissionTree } from "../src/inputs";
 import { cluster, type Point } from "../src/map";
 
 const rr = (name: string) => ({ root: { "data-rr": name }, item: () => ({}), more: {} });
@@ -50,6 +50,13 @@ describe("shapes", () => {
     expect(fc.features.map((f) => f.properties.level)).toEqual([1, 0.5]);
     expect((fc.features[0].geometry.coordinates as number[][][])[0]).toHaveLength(7);
   });
+  it("a point needs a valid lat and lon", () => {
+    expect(point({ lat: 30.2672, lon: -97.7431 })).toEqual({ lat: 30.2672, lon: -97.7431 });
+    expect(point({ lat: 91, lon: 0 })).toBeUndefined();
+    expect(point({ lat: 1 })).toBeUndefined();
+    expect(point(undefined)).toBeUndefined();
+  });
+
   it("a polygon is drawn point by point, moved and cleared", () => {
     let p = edit(undefined, { add: [1, 2] });
     p = edit(p, { add: [3, 4] });
@@ -132,5 +139,29 @@ describe("typed inputs", () => {
     const shadows = [...container.querySelectorAll("tr[data-row]")].map((r) => (r as HTMLElement).style.boxShadow);
     expect(shadows).toHaveLength(2);
     expect(shadows[0]).not.toBe(shadows[1]);
+  });
+});
+
+describe("colors", () => {
+  it("a hex code is #RRGGBB, upper case", () => {
+    expect(hexColor(" #1677ff ")).toBe("#1677FF");
+    expect(hexColor("#fff")).toBeUndefined();
+    expect(hexColor("blue")).toBeUndefined();
+  });
+
+  it("Color shows the code with its swatch; other text without one", () => {
+    const { Color } = primitives;
+    const a = show(<Color value="#1677FF" rr={rr("Color")} />);
+    expect(a.container.textContent).toBe("#1677FF");
+    expect((a.container.querySelector("[data-rr-swatch]") as HTMLElement).style.background).toBe("rgb(22, 119, 255)");
+    const b = show(<Color value="silver" rr={rr("Color")} />);
+    expect(b.container.textContent).toBe("silver");
+    expect(b.container.querySelector("[data-rr-swatch]")).toBeNull();
+  });
+
+  it("ColorInput shows the chosen code", () => {
+    const { ColorInput } = primitives;
+    const { container } = show(<ColorInput value="#52C41A" onChange={() => {}} rr={rr("ColorInput")} />);
+    expect(container.textContent?.toUpperCase()).toContain("52C41A");
   });
 });

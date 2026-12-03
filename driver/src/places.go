@@ -299,12 +299,18 @@ func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c c
 			if n, _ := more.Count(); n == 0 || i > 50 {
 				return nil, "no row " + id, nil
 			}
+			// More adds rows, the next numbered page replaces them: either
+			// way the rows change.
 			rows := `[data-rr^="item:` + listPlace + `:"]`
-			n := count(page.Locator(rows))
+			shown := `(sel) => [...document.querySelectorAll(sel)].map((e) => e.getAttribute("data-rr")).join(" ")`
+			before, err := page.Evaluate(shown, rows)
+			if err != nil {
+				return nil, "", err
+			}
 			if err := more.First().Click(); err != nil {
 				return nil, "", err
 			}
-			if _, err := page.WaitForFunction(`([sel, n]) => document.querySelectorAll(sel).length > n`, []any{rows, n}); err != nil {
+			if _, err := page.WaitForFunction(`([sel, before]) => (`+shown+`)(sel) !== before`, []any{rows, before}); err != nil {
 				return nil, "no row " + id, nil
 			}
 		}

@@ -17,6 +17,7 @@ const details = { orderId: o1, status: "searching", orderRoute: { from: { lat: 5
 type Call = { method: string; url: string; body?: unknown; auth?: string };
 let calls: Call[] = [];
 let liveOrders = false;
+let sortedOrders = false;
 let rejected: unknown = null;
 let appStates: Record<string, unknown> | undefined;
 
@@ -30,6 +31,22 @@ function liveView() {
     }
   };
   mark(v.nodes);
+  return v;
+}
+/**
+ * The orders screen whose filter chooses an order of @sorts: the input is
+ * marked sort, and its enumeration names the orders by the row fields.
+ */
+function sortView() {
+  const v = JSON.parse(JSON.stringify(ordersView));
+  const mark = (nodes: any[]) => {
+    for (const n of nodes ?? []) {
+      for (const a of n.bind?.args ?? []) if (a.name === "wanted") Object.assign(a, { sort: true, default: false, value: undefined, type: "Ordering.OrderListSort?" });
+      mark(n.children);
+    }
+  };
+  mark(v.nodes);
+  v.types["Ordering.OrderListSort"] = { values: ["placedAt", "placedAtDesc"] };
   return v;
 }
 let data: Record<string, unknown> = {};
@@ -54,7 +71,7 @@ beforeEach(() => {
     if (p === "/app/_login") return respond({ test: true });
     if (p === "/app/Admin") return respond({ ...manifest, states: appStates });
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrder.")) return respond(orderView);
-    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : ordersView);
+    if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : sortedOrders ? sortView() : ordersView);
     if (call.method === "POST") return respond(rejected ?? { status: "accepted", position: "7", notifications: [] });
     const name = p.split("/")[3];
     if (data[name]) return respond(liveOrders && name === "Ordering.AdminOrders" ? { ...data[name], reads: ["Ordering.Order"] } : data[name]);
@@ -66,6 +83,7 @@ afterEach(() => {
   cleanup();
   rejected = null;
   appStates = undefined;
+  sortedOrders = false;
   vi.unstubAllGlobals();
   sessionStorage.clear();
 });
@@ -138,7 +156,29 @@ describe("web runtime", () => {
     w.__reasonr.inputs[label]("assigned");
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders/3?"))).toBe(true));
     const q = calls.find((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders/3?"))!;
-    expect(JSON.parse(new URLSearchParams(q.url.split("?")[1]).get("args")!)).toEqual({ wanted: "assigned", pageReq: { size: 20, cursor: null } });
+    expect(JSON.parse(new URLSearchParams(q.url.split("?")[1]).get("args")!)).toEqual({ wanted: "assigned", pageReq: { size: 20, cursor: null, number: 1 } });
+  });
+
+  it("a table goes to a page by its number", async () => {
+    const orders = data["Ordering.AdminOrders"] as { nodes: Record<string, { data: Record<string, unknown> }> };
+    orders.nodes["3"].data.total = 45;
+    open("/ui/Admin/Ordering.AdminOrders");
+    await waitFor(() => expect(document.querySelector(".ant-pagination-item-3 a")).not.toBeNull());
+    fireEvent.click(document.querySelector(".ant-pagination-item-2 a")!);
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders/3?"))).toBe(true));
+    const q = calls.find((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders/3?"))!;
+    expect(JSON.parse(new URLSearchParams(q.url.split("?")[1]).get("args")!)).toEqual({ wanted: "searching", pageReq: { size: 20, cursor: null, number: 2 } });
+  });
+
+  it("a column header chooses the order of @sorts, from the first page", async () => {
+    sortedOrders = true;
+    open("/ui/Admin/Ordering.AdminOrders");
+    await waitFor(() => expect(document.querySelector("th.ant-table-column-has-sorters")).not.toBeNull());
+    expect(rr("input:Admin.AdminOrders:Order.List.wanted")).toBeNull();
+    fireEvent.click(document.querySelector("th.ant-table-column-has-sorters")!);
+    await waitFor(() => expect(calls.some((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders/3?"))).toBe(true));
+    const q = calls.find((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrders/3?"))!;
+    expect(JSON.parse(new URLSearchParams(q.url.split("?")[1]).get("args")!)).toEqual({ wanted: "placedAt", pageReq: { size: 20, cursor: null, number: 1 } });
   });
 
   it("an own primitive implementation overrides the catalog one", async () => {

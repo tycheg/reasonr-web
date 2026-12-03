@@ -3,10 +3,10 @@
 // plugged in by replacing implementations one by one.
 import {
   Button as AButton, Card as ACard, Checkbox as ACheckbox, Descriptions, Flex, Form as AForm, Input, InputNumber,
-  Drawer, Grid, List as AList, Menu as AMenu, Modal, Select as ASelect, Space, Table as ATable, Tabs as ATabs, Tag as ATag, theme as antTheme, Typography,
+  Drawer, Grid, List as AList, Menu as AMenu, Modal, Pagination, Select as ASelect, Space, Table as ATable, Tabs as ATabs, Tag as ATag, theme as antTheme, Typography,
 } from "antd";
 import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
-import { useLabel, useScreen, useT, type Item, type Page, type Registry, type RowItem, type RR } from "@tycheg/reasonr-runtime";
+import { useLabel, useScreen, useT, type Item, type Page, type Paging, type Registry, type RowItem, type RR, type Sorting } from "@tycheg/reasonr-runtime";
 
 import { inputs } from "./inputs";
 import { MenuMode } from "./menu";
@@ -144,19 +144,47 @@ function useRowTone(tone?: (row: Any) => unknown): (row: Any) => string | undefi
   };
 }
 
+/**
+ * sortable is how a column sorts by the query's @sorts (plan 0026): the
+ * order named as its field ascends, <field>Desc descends.
+ */
+function sortable(c: RowItem<Any>, sorting?: Sorting): Any {
+  const orders = sorting?.orders ?? [];
+  if (!c.field) return {};
+  const up = orders.includes(c.field), down = orders.includes(c.field + "Desc");
+  if (!up && !down) return {};
+  const order = sorting!.current === c.field ? "ascend" : sorting!.current === c.field + "Desc" ? "descend" : null;
+  return { sorter: true, sortOrder: order, sortDirections: [...(up ? ["ascend"] : []), ...(down ? ["descend"] : [])] };
+}
+
 function Table(p: Any) {
   const rows = rowsOf(p.data);
   const t = useT();
-  const columns: Any[] = ((p.columns ?? []) as RowItem<Any>[]).map((c) => ({
-    key: c.key, title: c.label, render: (_: unknown, row: Any, i: number) => c.render(row, i),
+  const sorting = p.sorting as Sorting | undefined;
+  const paging = p.paging as Paging | undefined;
+  const list = (p.columns ?? []) as RowItem<Any>[];
+  const columns: Any[] = list.map((c) => ({
+    key: c.key, title: c.label, render: (_: unknown, row: Any, i: number) => c.render(row, i), ...sortable(c, sorting),
   }));
+  // The order's input is the column headers, not a filter.
+  const filters = (p.filters as Item[] | undefined)?.filter((f) => !sorting || f.field !== sorting.param);
+  const onSort = (_: unknown, __: unknown, sorter: Any) => {
+    const s = Array.isArray(sorter) ? sorter[0] : sorter;
+    if (!sorting) return;
+    // A cleared sort names no column: the query's first order.
+    const c = list.find((x) => x.key === s?.columnKey);
+    if (!s?.order || !c?.field) return sorting.set(undefined);
+    sorting.set(s.order === "ascend" ? c.field : c.field + "Desc");
+  };
+  const total = (p.data as Page<Any> | undefined)?.total;
+  const size = (p.size as number | undefined) ?? 20;
   if (p.rowActions?.length) {
     columns.push({ key: "$actions", title: "", render: (_: unknown, row: Any, i: number) => <Actions list={p.rowActions} row={row} i={i} /> });
   }
   const tone = useRowTone(p.tone);
   return (
     <div {...p.rr.root}>
-      <Filters filters={p.filters} />
+      <Filters filters={filters} />
       <Totals totals={(p.data as Page<Any> | undefined)?.totals} filter={p.filter} />
       <ATable
         size="small"
@@ -166,10 +194,18 @@ function Table(p: Any) {
         dataSource={rows}
         pagination={false}
         scroll={{ x: "max-content" }}
+        onChange={onSort}
         onRow={(row) => ({ ...p.rr.item(row), onClick: () => p.onOpen?.(row),
           style: { cursor: p.onOpen ? "pointer" : undefined, boxShadow: tone(row) } })}
       />
-      {p.hasMore && <AButton style={{ marginTop: 8 }} {...p.rr.more} onClick={p.loadMore}>{t("more")}</AButton>}
+      {paging && total !== undefined && total > 0 && (
+        <Pagination style={{ marginTop: 8 }} size="small" align="end" current={paging.number} pageSize={size}
+          total={total} showSizeChanger={false} onChange={paging.goTo}
+          showTotal={(n) => `${t("total")}: ${n >= 1000 ? "1000+" : n}`}
+          // The next page, while there is one, is the list's "more" for UI tests.
+          itemRender={(_, type, el) => (type === "next" && paging.number * size < total ? <span {...p.rr.more}>{el}</span> : el)} />
+      )}
+      {!paging && p.hasMore && <AButton style={{ marginTop: 8 }} {...p.rr.more} onClick={p.loadMore}>{t("more")}</AButton>}
     </div>
   );
 }
@@ -430,7 +466,7 @@ function ListInput({ value, onChange, type, rr }: Any) {
 }
 
 // The maps load MapLibre only on a screen that shows one.
-function lazyMap(name: "Map" | "RouteMap" | "ZoneMap" | "CellMap" | "PolygonEditor") {
+function lazyMap(name: "Map" | "RouteMap" | "ZoneMap" | "CellMap" | "PolygonEditor" | "PointInput") {
   const L = lazy(() => (name === "Map" ? import("./map") : import("./geo")).then((m) => ({ default: (m as Any)[name] })));
   return function M(p: Any) {
     return (
@@ -446,6 +482,7 @@ const RouteMap = lazyMap("RouteMap");
 const ZoneMap = lazyMap("ZoneMap");
 const CellMap = lazyMap("CellMap");
 const PolygonEditor = lazyMap("PolygonEditor");
+const PointInput = lazyMap("PointInput");
 
 /** The standard catalog implementations by the primitive names of std/ui.rr. */
 export const primitives: Registry = {
@@ -457,5 +494,5 @@ export const primitives: Registry = {
   EntityPicker, Group, ListInput,
   ...more,
   ...inputs,
-  Map, RouteMap, ZoneMap, CellMap, PolygonEditor,
+  Map, RouteMap, ZoneMap, CellMap, PolygonEditor, PointInput,
 };

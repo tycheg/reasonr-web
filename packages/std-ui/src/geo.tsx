@@ -194,6 +194,64 @@ export function edit(p: Polygon | undefined, op: { add: [number, number] } | { m
   return cur;
 }
 
+/** A point: the fields lat and lon of a value. */
+interface Point {
+  lat: number;
+  lon: number;
+}
+
+/** point is a value's point when its lat and lon are valid. */
+export function point(v: unknown): Point | undefined {
+  const p = (v ?? {}) as Any;
+  const lat = num(p.lat), lon = num(p.lon);
+  return Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : undefined;
+}
+
+/** PointInput chooses a point on a map: a click puts the marker, the marker drags; the value has lat and lon. */
+export function PointInput({ value, onChange, rr }: Any) {
+  const box = useRef<HTMLDivElement>(null);
+  const { map, ready } = useMap(box);
+  const marker = useRef<maplibregl.Marker | null>(null);
+  const at = point(value);
+  const set = (lat: number, lon: number) => onChange({ ...((value ?? {}) as Any), lat: round(lat), lon: round(lon) });
+  const setRef = useRef(set);
+  setRef.current = set;
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    const put = (e: maplibregl.MapMouseEvent) => setRef.current(e.lngLat.lat, e.lngLat.lng);
+    m.on("click", put);
+    if (at) m.jumpTo({ center: [at.lon, at.lat], zoom: 11 });
+    return () => void m.off("click", put);
+  }, [ready]);
+  useEffect(() => {
+    const m = map.current;
+    if (!m || !ready) return;
+    if (!at) {
+      marker.current?.remove();
+      marker.current = null;
+      return;
+    }
+    if (!marker.current) {
+      const mk = new maplibregl.Marker({ draggable: true }).setLngLat([at.lon, at.lat]).addTo(m);
+      mk.on("dragend", () => {
+        const p = mk.getLngLat();
+        setRef.current(p.lat, p.lng);
+      });
+      marker.current = mk;
+    } else marker.current.setLngLat([at.lon, at.lat]);
+  }, [at?.lat, at?.lon, ready]);
+  return (
+    <Space {...rr.root} direction="vertical" style={{ width: "100%" }}>
+      <div ref={box} style={{ height: 280, width: "100%", minWidth: 280, borderRadius: 8, overflow: "hidden" }} role="region" aria-label="point" />
+      <span data-rr-point>{at ? `${at.lat}, ${at.lon}` : "—"}</span>
+    </Space>
+  );
+}
+
+/** round keeps six decimals of a degree: about ten centimeters. */
+const round = (x: number) => Math.round(x * 1e6) / 1e6;
+
 /** PolygonEditor draws a polygon: a click adds a point, a point drags, Clear starts over. */
 export function PolygonEditor({ value, onChange, rr }: Any) {
   const box = useRef<HTMLDivElement>(null);

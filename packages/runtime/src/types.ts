@@ -29,6 +29,8 @@ export interface Arg {
   input?: boolean;
   default?: boolean;
   value?: Value;
+  /** The input chooses the query's order among its @sorts: a table's column headers set it. */
+  sort?: boolean;
 }
 
 export interface Bind {
@@ -188,4 +190,6 @@ export interface Page<T> {
   next: string | null;
   /** The count of rows by each value of an enumeration field: .totals(field) (plan 0026). */
   totals?: Record<string, number>;
+  /** A numbered page: the count of the records found, at most 1,000. */
+  total?: number;
 }
