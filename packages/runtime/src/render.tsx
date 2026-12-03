@@ -16,6 +16,8 @@ export interface Item {
   screen?: string;
   /** The field or parameter the element shows or enters. */
   field?: string;
+  /** The element id of an input, for its label (htmlFor). */
+  inputId?: string;
 }
 
 /** An element of a row part: a caption and the row rendering. */
@@ -202,6 +204,11 @@ function rowID(row: Value, view: Screen, place: string): string {
   return "";
 }
 
+/** inputId is the element id of an input by its test label: its form label points to it. */
+export function inputId(label: string): string {
+  return "rr-" + label.replace(/[^A-Za-z0-9_-]/g, "-");
+}
+
 function makeRR(env: ScreenEnv, n: Node, s: Scope): RR {
   const place = n.place ?? s.place ?? "";
   return {
@@ -209,7 +216,10 @@ function makeRR(env: ScreenEnv, n: Node, s: Scope): RR {
     submit: attrs("submit:" + place),
     open: attrs("open:" + place),
     more: attrs("more:" + place),
-    input: (field) => attrs("input:" + place + "." + [...s.path, field].join(".")),
+    input: (field) => {
+      const label = "input:" + place + "." + [...s.path, field].join(".");
+      return { ...attrs(label), id: inputId(label) };
+    },
     result: (value) => attrs("result:" + place, value),
     item: (row) => attrs("item:" + place + ":" + rowID(row, env.view, place)),
   };
@@ -329,7 +339,10 @@ function items(env: ScreenEnv, owner: Node, nodes: Node[] | undefined, s: Scope,
       },
     }));
   }
-  return list.filter((c) => visible(env, c, s)).map((c) => ({ key: String(c.id), label: c.label, node: renderNode(env, c, s), screen: c.to?.screen, field: c.field }));
+  return list.filter((c) => visible(env, c, s)).map((c) => ({
+    key: String(c.id), label: c.label, node: renderNode(env, c, s), screen: c.to?.screen, field: c.field,
+    inputId: c.kind === "field" && c.input ? makeRR(env, c, s).input(c.field ?? "").id : undefined,
+  }));
 }
 
 function Primitive({ env, n, s, extra }: { env: ScreenEnv; n: Node; s: Scope; extra: Record<string, unknown> }) {

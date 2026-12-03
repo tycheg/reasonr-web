@@ -291,7 +291,7 @@ function Items({ value, type, rr }: Any) {
 function Fieldset({ children }: { children?: Item[] }) {
   return (
     <AForm layout="vertical" component="div">
-      {(children ?? []).map((f) => <AForm.Item key={f.key} label={f.label}>{f.node}</AForm.Item>)}
+      {(children ?? []).map((f) => <AForm.Item key={f.key} label={f.label} htmlFor={f.inputId}>{f.node}</AForm.Item>)}
     </AForm>
   );
 }

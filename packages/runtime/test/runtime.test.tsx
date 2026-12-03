@@ -238,6 +238,15 @@ describe("web runtime", () => {
     fireEvent.click(rr("submit:Admin.AdminOrder:Order.Edit")!);
     await waitFor(() => expect(rr("error:invalidArgument")?.textContent).toContain("Order route: required"));
   });
+  it("a form's labels name their inputs", async () => {
+    open(`/ui/Admin/Ordering.AdminOrder?orderId=${o1}`);
+    await waitFor(() => expect(rr("open:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    fireEvent.click(rr("open:Admin.AdminOrder:Order.Edit")!);
+    await waitFor(() => expect(rr("submit:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    const labels = [...document.querySelectorAll<HTMLLabelElement>(".ant-modal label[for], .ant-drawer label[for]")];
+    expect(labels.length).toBeGreaterThan(0);
+    for (const l of labels) expect(document.getElementById(l.htmlFor), l.textContent ?? "").not.toBeNull();
+  });
   it("a form shows every error of its command, each by its name", async () => {
     const names = ["badPlate", "badYear", "badVin", "unknownModel", "unknownColor", "unknownClass", "unknownGroup"];
     rejected = { status: "rejected", errors: names.map((name) => ({ name, args: {} })) };
