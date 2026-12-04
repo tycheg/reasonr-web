@@ -17,26 +17,34 @@ export interface UploadedFile {
   size: number;
 }
 
-/** A file value as queries return it (plan 0028). */
+/**
+ * A file value as queries return it (plan 0028): url is the link to its
+ * content the engine signed for the caller; the id alone reads nothing.
+ */
 export interface FileValue {
   id: string;
   name: string;
   media: string;
   size: number;
+  url?: string;
 }
 
 /**
  * fileToken is a file as a command argument takes it: id|media|size|name.
  * A query shows a file as an object; a form that shows a file it read
- * passes it back as its token.
+ * passes it back as its token, the id with its link's signature
+ * (id~signature): the engine takes another's file only that way.
  */
 export function fileToken(f: FileValue): string {
-  return `${f.id}|${f.media}|${f.size}|${f.name}`;
+  let id = f.id;
+  const sig = f.url ? new URL(f.url, "http://link").searchParams.get("t") : null;
+  if (sig) id += "~" + sig;
+  return `${id}|${f.media}|${f.size}|${f.name}`;
 }
 
 function isFile(v: unknown): v is FileValue {
   if (!v || typeof v !== "object" || Array.isArray(v)) return false;
-  const keys = Object.keys(v).sort().join(",");
+  const keys = Object.keys(v).filter((k) => k !== "url").sort().join(",");
   return keys === "id,media,name,size" && typeof (v as FileValue).id === "string";
 }
 
@@ -125,11 +133,15 @@ export class Api {
     return JSON.parse(text) as UploadedFile;
   }
 
-  /** download reads a file's content by its id (plan 0028). */
-  async download(id: string): Promise<Blob> {
+  /**
+   * download reads a file's content by the link its query gave (plan 0028);
+   * a file without one (an upload not yet sent) is read by its id.
+   */
+  async download(f: FileValue | string): Promise<Blob> {
+    const url = typeof f === "string" ? `/api/files/${enc(f)}` : f.url ?? `/api/files/${enc(f.id)}`;
     const headers: Record<string, string> = {};
     if (this.session) headers["Authorization"] = this.session.authorization;
-    const resp = await fetch(`${this.base}/api/files/${enc(id)}`, { headers });
+    const resp = await fetch(this.base + url, { headers });
     if (!resp.ok) throw new ApiError(resp.status, await resp.text());
     return resp.blob();
   }

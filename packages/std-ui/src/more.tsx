@@ -136,7 +136,7 @@ function useObjectURL(f: FileValue | null): string | undefined {
     if (!f) return;
     let u: string | undefined;
     let live = true;
-    api.download(f.id).then((b) => {
+    api.download(f).then((b) => {
       u = URL.createObjectURL(b);
       if (live) setUrl(u);
     }, () => live && setUrl(failed));
@@ -159,7 +159,7 @@ function FileLink({ value, rr }: Any) {
   const open = async () => {
     let u: string;
     try {
-      u = URL.createObjectURL(await api.download(f.id));
+      u = URL.createObjectURL(await api.download(f));
     } catch {
       setGone(true);
       return;

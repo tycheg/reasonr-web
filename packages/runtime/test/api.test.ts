@@ -14,6 +14,22 @@ describe("command arguments", () => {
     expect(tokens({ point: { lat: 1, lon: 2 } })).toEqual({ point: { lat: 1, lon: 2 } });
   });
 
+  it("a shown file goes back with its link's signature", () => {
+    const f = { id: "f1", name: "a.png", media: "image/png", size: 7, url: "/api/files/f1?tenant=default&t=abc.def" };
+    expect(tokens({ photo: f })).toEqual({ photo: "f1~abc.def|image/png|7|a.png" });
+  });
+
+  it("a file is read by its link", async () => {
+    const fetch = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(["x"]) });
+    vi.stubGlobal("fetch", fetch);
+    try {
+      await new Api("http://h", null).download({ id: "f1", name: "a.png", media: "image/png", size: 1, url: "/api/files/f1?tenant=default&t=s" });
+      expect(fetch.mock.calls[0][0]).toBe("http://h/api/files/f1?tenant=default&t=s");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("the client posts the tokens", async () => {
     const fetch = vi.fn().mockResolvedValue({ status: 200, text: async () => '{"status":"accepted"}' });
     vi.stubGlobal("fetch", fetch);

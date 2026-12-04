@@ -150,7 +150,7 @@ function AudioPlayer({ value, rr }: Any) {
   if (!f) return null;
   if (!url) {
     return (
-      <AButton {...rr.root} onClick={() => api.download(f.id).then((b) => setURL(URL.createObjectURL(b)), () => setGone(true))}
+      <AButton {...rr.root} onClick={() => api.download(f).then((b) => setURL(URL.createObjectURL(b)), () => setGone(true))}
         danger={gone} title={f.name}>
         ▶ {f.name}
       </AButton>
