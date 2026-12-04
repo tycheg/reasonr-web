@@ -563,8 +563,10 @@ func (d *Driver) query(page playwright.Page, s *step, c cand, path string) (*rea
 	// Filters: the step's values that are not in the screen data are entered.
 	if filters := d.filters(s, c); len(filters) > 0 || ns.Pending {
 		suffix := dataPath + "/" + strconv.Itoa(c.node.ID)
+		// The runtime asks again on each input: the answer is the one to
+		// the request with every filter entered.
 		resp, err := page.ExpectResponse(func(r playwright.Response) bool {
-			return r.Request().Method() == "GET" && urlPath(r.URL()) == suffix
+			return r.Request().Method() == "GET" && urlPath(r.URL()) == suffix && withArgs(r.URL(), filters)
 		}, func() error { return d.setInputs(page, c.place.Name, filters) })
 		if err != nil {
 			return nil, "filters: " + err.Error(), nil
@@ -630,6 +632,26 @@ func (d *Driver) setInputs(page playwright.Page, place string, vals map[string]j
 		}
 	}
 	return nil
+}
+
+// withArgs reports whether a place query's request carries every filter:
+// its args are a JSON object, and a primitive's parameter query (param) is
+// not the place's.
+func withArgs(raw string, filters map[string]json.RawMessage) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Query().Get("param") != "" {
+		return false
+	}
+	var args map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(u.Query().Get("args")), &args); err != nil {
+		return len(filters) == 0
+	}
+	for name := range filters {
+		if v, ok := args[name]; !ok || string(v) == "null" {
+			return false
+		}
+	}
+	return true
 }
 
 func count(l playwright.Locator) int {
