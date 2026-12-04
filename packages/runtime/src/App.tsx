@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, 
 import { Api, ApiError } from "./api";
 import { renderRoot, ScreenView, type Msg, type Registry, type ScreenEnv } from "./render";
 import { loadSession, oidcCallback, oidcLogin, saveSession, testSession, type Session } from "./session";
-import { detectLang, LangContext, saveLang, type Lang } from "./i18n";
+import { detectLang, humanize, LangContext, saveLang, type Lang } from "./i18n";
 import type { Login, Manifest, Node, Screen, ScreenData, Value } from "./types";
 
 export interface AppProps {
@@ -93,6 +93,11 @@ export function App({ primitives, base = "", shell }: AppProps) {
       setProblem(e instanceof ApiError && e.status === 403 ? `You have no access to the app ${route.app}` : String(e)),
     );
   }, [api, session, route.app]);
+  // An open page outlives a new model: a screen description by an old hash
+  // is gone (404), and the page rereads the manifest.
+  const stale = useCallback(() => {
+    if (route.app) api.manifest(route.app).then(setManifest, (e) => setProblem(String(e)));
+  }, [api, route.app]);
   // A message stays a while (an error longer) or until it is closed.
   const unsay = useCallback((id: number) => setMsgs((old) => old.filter((m) => m.id !== id)), []);
   const say = useCallback((m: Msg) => {
@@ -100,8 +105,10 @@ export function App({ primitives, base = "", shell }: AppProps) {
     setMsgs((old) => [...old.slice(-4), { ...m, id }]);
     setTimeout(() => unsay(id), m.kind === "error" ? errorShown : notificationShown);
   }, [unsay]);
+  const texts = useRef<Manifest["messages"]>(undefined);
+  texts.current = manifest?.messages;
   useEffect(() => api.subscribe(
-    (n) => say({ kind: "notification", name: n.name, text: n.name }),
+    (n) => say({ kind: "notification", name: n.name, text: texts.current?.[(n.type ? n.type + "." : "") + n.name]?.text ?? humanize(n.name) }),
     (pos, types) => dispatchEvent(new CustomEvent<Change>(changeEvent, { detail: { position: pos, types } })),
   ), [api, say]);
 
@@ -151,20 +158,23 @@ export function App({ primitives, base = "", shell }: AppProps) {
         menu={renderRoot(env0)}
         messages={messages}
         onLogout={logout}
-        content={screen && <ScreenPage key={screen + JSON.stringify(route.params)} env0={env0} name={screen} params={route.params} after={route.after} />}
+        content={screen && <ScreenPage key={screen + JSON.stringify(route.params)} env0={env0} name={screen} params={route.params} after={route.after} stale={stale} />}
       />
     </LangContext.Provider>
   );
 }
 
 /** A screen: the description by hash from the manifest and the data in one request. */
-function ScreenPage({ env0, name, params, after: first }: { env0: ScreenEnv; name: string; params: Record<string, Value>; after?: string }) {
+function ScreenPage({ env0, name, params, after: first, stale }: {
+  env0: ScreenEnv; name: string; params: Record<string, Value>; after?: string; stale: () => void;
+}) {
   const [view, setView] = useState<Screen | null>(null);
   const [data, setData] = useState<ScreenData | null>(null);
   const reads = useRef<string[] | undefined>(undefined);
   reads.current = data?.reads;
   const [problem, setProblem] = useState("");
   const after = useRef<string | undefined>(first);
+  const reread = useRef(""); // the hash the manifest was reread for
   const { api, manifest } = env0;
   const load = useCallback(() => {
     api.data(manifest.app, name, params, after.current).then(setData, (e) => setProblem(String(e)));
@@ -199,9 +209,16 @@ function ScreenPage({ env0, name, params, after: first }: { env0: ScreenEnv; nam
       setProblem(`The app has no screen ${name}`);
       return;
     }
-    api.screen(manifest.app, name, hash).then(setView, (e) => setProblem(String(e)));
+    api.screen(manifest.app, name, hash).then(setView, (e) => {
+      if (e instanceof ApiError && e.status === 404 && reread.current !== hash) {
+        reread.current = hash;
+        stale();
+        return;
+      }
+      setProblem(String(e));
+    });
     load();
-  }, [api, manifest, name, load]);
+  }, [api, manifest, name, load, stale]);
   if (problem) return <p data-rr="problem">{problem}</p>;
   if (!view || !data) return <p>…</p>;
   const env: ScreenEnv = {

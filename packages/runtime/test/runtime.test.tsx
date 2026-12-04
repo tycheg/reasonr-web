@@ -20,6 +20,7 @@ let liveOrders = false;
 let sortedOrders = false;
 let rejected: unknown = null;
 let appStates: Record<string, unknown> | undefined;
+let staleOnce = false; // the first manifest names an order screen by an old hash
 
 /** The orders screen with its table bound live: true. */
 function liveView() {
@@ -69,7 +70,15 @@ beforeEach(() => {
     calls.push(call);
     const p = url.pathname;
     if (p === "/app/_login") return respond({ test: true });
-    if (p === "/app/Admin") return respond({ ...manifest, states: appStates });
+    if (p === "/app/Admin") {
+      const m = { ...manifest, states: appStates };
+      if (staleOnce) {
+        staleOnce = false;
+        m.screens = { ...m.screens, "Ordering.AdminOrder": "old" };
+      }
+      return respond(m);
+    }
+    if (p === "/app/Admin/screens/Ordering.AdminOrder.old.json") return respond({ error: "changed" }, 404);
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrder.")) return respond(orderView);
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : sortedOrders ? sortView() : ordersView);
     if (call.method === "POST") return respond(rejected ?? { status: "accepted", position: "7", notifications: [] });
@@ -108,6 +117,14 @@ describe("web runtime", () => {
     const dataCall = calls.find((c) => c.url.startsWith("/app/Admin/Ordering.AdminOrder?"));
     expect(dataCall?.url).toContain(`orderId=${o1}`);
     expect(dataCall?.auth).toBe("Test actor=Staff:s1, role=admin");
+  });
+
+  it("a page opened before the model changed rereads the manifest", async () => {
+    staleOnce = true;
+    open(`/ui/Admin/Ordering.AdminOrder?orderId=${o1}`);
+    await waitFor(() => expect(rr("screen:Admin.Ordering.AdminOrder")).not.toBeNull());
+    expect(calls.filter((c) => c.url === "/app/Admin").length).toBe(2);
+    expect(rr("problem")).toBeNull();
   });
 
   it("an app opens on the first menu item the user may see", async () => {
@@ -256,6 +273,22 @@ describe("web runtime", () => {
     await waitFor(() => expect(rr("submit:Admin.AdminOrder:Order.Edit")).not.toBeNull());
     fireEvent.click(rr("submit:Admin.AdminOrder:Order.Edit")!);
     for (const name of names) await waitFor(() => expect(rr("error:" + name)).not.toBeNull());
+  });
+  it("an error without a text reads as words, a built-in one by the runtime's text", async () => {
+    rejected = { status: "rejected", errors: [
+      { name: "noRates", type: "Ordering.Order", args: { vehicleClass: "limo" } },
+      { name: "wrongState", type: "Dispatch.Unit", args: { machine: "state", current: "onJob" } },
+      { name: "invalidArgument", args: { path: "", rule: "type" } },
+    ] };
+    open(`/ui/Admin/Ordering.AdminOrder?orderId=${o1}`);
+    await waitFor(() => expect(rr("open:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    fireEvent.click(rr("open:Admin.AdminOrder:Order.Edit")!);
+    await waitFor(() => expect(rr("submit:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    fireEvent.click(rr("submit:Admin.AdminOrder:Order.Edit")!);
+    const text = (name: string) => document.querySelector(`span[data-rr="error:${name}"]`)?.textContent;
+    await waitFor(() => expect(text("noRates")).toBe("No rates"));
+    expect(text("wrongState")).toBe("Not possible while the state is “on job”");
+    expect(text("invalidArgument")).toBe("Invalid input: a value of another type");
   });
   it("an error toast shows the text, closes and goes away by itself", async () => {
     rejected = { status: "rejected", errors: [{ name: "tooFar", args: {} }] };

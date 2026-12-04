@@ -3,7 +3,7 @@
 // for UI tests. Primitive implementations get ready properties — there is
 // no model in them.
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
-import type { Api } from "./api";
+import { ApiError, type Api } from "./api";
 import type { Arg, BusinessError, Manifest, Node, NodeState, Notification, Screen, TypeView, Value } from "./types";
 import { formatValue, humanize, useLang, useT } from "./i18n";
 
@@ -401,6 +401,18 @@ function newID(): string {
 }
 
 /**
+ * The identifier a test chose for a create command: the engine issues one,
+ * and in test mode it takes the target the request names. The UI test
+ * runner puts it into window.__reasonr.target before the submit.
+ */
+function testTarget(): string | undefined {
+  const w = window as unknown as { __reasonr?: { target?: string } };
+  const t = w.__reasonr?.target;
+  if (w.__reasonr) delete w.__reasonr.target;
+  return t;
+}
+
+/**
  * An input by label for the UI test runner (--driver web): a value in
  * canonical JSON is written into the form as if the user had entered it.
  * Widgets can be complex (a select with search), while the runner needs to
@@ -425,6 +437,7 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const [errors, setErrors] = useState(st?.errors);
   const [loading, setLoading] = useState(false);
   const filters = useForm(n, s, true);
+  const t = useT();
   const page = n.bind?.result?.startsWith("page<");
   // Pages by number (Table pages): the server's data is the first page.
   const pages = page && (n.params ?? []).find((p) => p.name === "pages")?.value?.value === true;
@@ -462,6 +475,8 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
         setRows(r.rows);
       }
       setErrors(r.errors as BusinessError[] | undefined);
+    } catch (e) {
+      setErrors(rejection(e));
     } finally {
       setLoading(false);
     }
@@ -515,7 +530,8 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
           env={local}
           n={n}
           s={inner}
-          extra={{ data, loading, hasMore: !!next, loadMore: () => next && void refetch(next, true), errors, filter, paging, sorting }}
+          extra={{ data, loading, hasMore: !!next, loadMore: () => next && void refetch(next, true), filter, paging, sorting,
+            errors: errors?.map((e) => ({ ...e, text: message(env, e, t) })) }}
         />
       </div>
     </EnvContext.Provider>
@@ -577,12 +593,34 @@ function useForm(n: Node, s: Scope, filters: boolean): FormState {
   return form;
 }
 
-function message(env: ScreenEnv, e: BusinessError | Notification): string {
+// rejection is the errors of a refused request: those its body names, or
+// one with the failure's text.
+function rejection(e: unknown): BusinessError[] {
+  if (e instanceof ApiError) {
+    try {
+      const body = JSON.parse(e.body) as { errors?: BusinessError[] };
+      if (body.errors?.length) return body.errors;
+    } catch {
+      // not a JSON body
+    }
+  }
+  return [{ name: "failed", args: { reason: String(e) } }];
+}
+
+// message is the text of an error or a notification: the model's texts, then
+// the runtime's text of a built-in error, then the name in words (§22.11).
+function message(env: ScreenEnv, e: BusinessError | Notification, t: (key: string) => string): string {
   const key = (e.type ? e.type + "." : "") + e.name;
-  const t = env.view.messages?.[key]?.text ?? env.manifest.messages?.[key]?.text ?? e.name;
-  return t.replace(/\{(\w+)\}/g, (_, p: string) => {
+  const model = env.view.messages?.[key]?.text ?? env.manifest.messages?.[key]?.text;
+  const builtin = t("error." + e.name);
+  const text = model ?? (builtin !== "error." + e.name ? builtin : humanize(e.name));
+  return text.replace(/\{(\w+)\}/g, (_, p: string) => {
     const v = e.args?.[p];
-    return v === undefined ? `{${p}}` : String(v);
+    if (v === undefined) return `{${p}}`;
+    if (model !== undefined) return String(v);
+    // A built-in error's arguments are names: a rule, a machine, a state.
+    if (p === "rule") return t("rule." + String(v));
+    return ["machine", "current", "from", "next"].includes(p) ? humanize(String(v)).toLowerCase() : String(v);
   });
 }
 
@@ -596,7 +634,7 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   // name: required".
   const text = (e: BusinessError) => {
     const path = e.args?.path;
-    if (e.name !== "invalidArgument" || typeof path !== "string" || !path) return message(env, e);
+    if (e.name !== "invalidArgument" || typeof path !== "string" || !path) return message(env, e, t);
     const head = path.split(/[.[]/)[0];
     const f = (n.children ?? []).find((c) => c.kind === "field" && c.field === head);
     return `${f?.label ?? humanize(head)}: ${t("rule." + String(e.args?.rule ?? ""))}`;
@@ -604,7 +642,7 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const submit = async (): Promise<boolean> => {
     const b = n.bind!;
     const value = (a: Arg) => (a.input ? (form.values[a.name] ?? (a.from === "input" ? a.value : resolve(env, a, s))) : resolve(env, a, s));
-    const target = b.target ? value(b.target) : undefined;
+    const target = b.target ? value(b.target) : testTarget();
     const args: Record<string, Value> = {};
     for (const a of b.args ?? []) {
       const v = value(a);
@@ -624,7 +662,7 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
         setErrorNames((r.errors ?? []).map((e) => e.name));
         return false;
       }
-      for (const nt of r.notifications ?? []) env.say({ kind: "notification", name: nt.name, text: message(env, nt) });
+      for (const nt of r.notifications ?? []) env.say({ kind: "notification", name: nt.name, text: message(env, nt, t) });
       setErrors([]);
       setErrorNames([]);
       env.reload(r.position);

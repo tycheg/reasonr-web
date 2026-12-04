@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/mxschmitt/playwright-go"
 	reasonr "github.com/tycheg/reasonr-compiler"
@@ -234,6 +235,15 @@ func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.S
 		return nil, "", err
 	}
 	page.SetDefaultTimeout(float64(d.r.Timeout.Milliseconds()))
+	// An exception the page did not catch fails the step: the user would see
+	// a broken screen, whatever the command answered.
+	var mu sync.Mutex
+	var thrown []string
+	page.On("pageerror", func(e error) {
+		mu.Lock()
+		thrown = append(thrown, e.Error())
+		mu.Unlock()
+	})
 	path := "/ui/" + url.PathEscape(c.app.Name) + "/" + url.PathEscape(c.screen.Name) + "?" + q.Encode()
 	var st *reasonr.Step
 	var why string
@@ -242,6 +252,11 @@ func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.S
 	} else {
 		st, why, err = d.query(page, s, c, path)
 	}
+	mu.Lock()
+	if err == nil && len(thrown) > 0 {
+		err = fmt.Errorf("the page threw: %s", strings.Join(thrown, "; "))
+	}
+	mu.Unlock()
 	if err != nil || why != "" && last {
 		d.shot(page, c.place.Name)
 	}
@@ -402,23 +417,11 @@ func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c c
 	suffix := "/app/" + c.app.Name + "/" + c.screen.Name + "/" + strconv.Itoa(c.node.ID)
 	if s.mi.Create && s.target != nil {
 		// A create command: the engine issues the identifier, and the test
-		// chose it. The test mode app API takes the target the request names.
-		if err := page.Route("**/app/**", func(rt playwright.Route) {
-			req := rt.Request()
-			if req.Method() != "POST" || !strings.HasSuffix(urlPath(req.URL()), suffix) {
-				_ = rt.Continue()
-				return
-			}
-			var body map[string]json.RawMessage
-			if raw, err := req.PostData(); err == nil && json.Unmarshal([]byte(raw), &body) == nil {
-				body["target"] = s.target
-				if data, err := json.Marshal(body); err == nil {
-					_ = rt.Continue(playwright.RouteContinueOptions{PostData: data})
-					return
-				}
-			}
-			_ = rt.Continue()
-		}); err != nil {
+		// chose it. The runtime sends the target the test puts here, and the
+		// test mode app API takes it.
+		var target any
+		_ = json.Unmarshal(s.target, &target)
+		if _, err := page.Evaluate(`t => { window.__reasonr = window.__reasonr || { inputs: {} }; window.__reasonr.target = t; }`, target); err != nil {
 			return nil, "", err
 		}
 	}

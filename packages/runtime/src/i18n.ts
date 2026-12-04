@@ -44,6 +44,12 @@ const texts: Record<Lang, Record<string, string>> = {
     "rule.permission": "not a permission of the model",
     "rule.scope": "not a scope of the model",
     "rule.count": "a wrong number of arguments",
+    "rule.unknown": "not a parameter",
+    "error.forbidden": "You may not do this",
+    "error.invalidArgument": "Invalid input: {rule}",
+    "error.wrongState": "Not possible while the {machine} is “{current}”",
+    "error.wrongTransition": "Not possible while the {machine} is “{from}”",
+    "error.unavailable": "{system} is unavailable: try again later",
   },
   de: {
     signIn: "Anmelden",
@@ -76,6 +82,12 @@ const texts: Record<Lang, Record<string, string>> = {
     "rule.permission": "keine Berechtigung des Modells",
     "rule.scope": "kein Bereich des Modells",
     "rule.count": "eine falsche Anzahl von Argumenten",
+    "rule.unknown": "kein Parameter",
+    "error.forbidden": "Das dürfen Sie nicht",
+    "error.invalidArgument": "Ungültige Eingabe: {rule}",
+    "error.wrongState": "Nicht möglich, solange {machine} „{current}“ ist",
+    "error.wrongTransition": "Nicht möglich, solange {machine} „{from}“ ist",
+    "error.unavailable": "{system} ist nicht erreichbar: versuchen Sie es später",
   },
 };
 

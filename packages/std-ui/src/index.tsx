@@ -189,6 +189,7 @@ function Table(p: Any) {
     <div {...p.rr.root}>
       <Filters filters={filters} />
       <Totals totals={(p.data as Page<Any> | undefined)?.totals} filter={p.filter} />
+      <QueryErrors errors={p.errors} />
       <ATable
         size="small"
         rowKey="$key"
@@ -219,6 +220,7 @@ function List(p: Any) {
   return (
     <div {...p.rr.root}>
       <Filters filters={p.filters} />
+      <QueryErrors errors={p.errors} />
       <AList
         loading={p.loading}
         dataSource={rows}
@@ -239,7 +241,7 @@ function Card(p: Any) {
   return (
     <ACard {...p.rr.root} size="small" title={p.caption} loading={p.loading} style={{ marginBottom: 12 }}
       actions={p.actions?.length ? [<Space key="a" wrap>{items(p.actions)}</Space>] : undefined}>
-      {p.errors?.length ? <Typography.Text type="danger">{p.errors.map((e: Any) => e.name).join(", ")}</Typography.Text> : (
+      {p.errors?.length ? <QueryErrors errors={p.errors} /> : (
         <Descriptions size="small" column={1} items={fields.map((f) => ({ key: f.key, label: f.label, children: f.node }))} />
       )}
     </ACard>
@@ -296,12 +298,22 @@ function Fieldset({ children }: { children?: Item[] }) {
   );
 }
 
+/** QueryErrors are why a query gave no data: each by its text, labeled by its name. */
+function QueryErrors({ errors }: { errors?: { name: string; text?: string }[] }) {
+  if (!errors?.length) return null;
+  return (
+    <Typography.Paragraph type="danger">
+      {errors.map((e, i) => <span key={i} data-rr={"error:" + e.name} style={{ display: "block" }}>{e.text ?? e.name}</span>)}
+    </Typography.Paragraph>
+  );
+}
+
 /** Errors are a command's errors, all of them, each labeled by its name for UI tests. */
 function Errors({ errors, names }: { errors?: string[]; names?: string[] }) {
   if (!errors?.length) return null;
   return (
     <Typography.Paragraph type="danger">
-      {errors.map((e, i) => <span key={i} data-rr={names?.[i] ? "error:" + names[i] : undefined}>{i > 0 && "; "}{e}</span>)}
+      {errors.map((e, i) => <span key={i} data-rr={names?.[i] ? "error:" + names[i] : undefined} style={{ display: "block" }}>{e}</span>)}
     </Typography.Paragraph>
   );
 }
@@ -426,7 +438,12 @@ function EntityPicker(p: Any) {
   const multiple = Array.isArray(p.value) || /^set</.test(String(p.type));
   const load = async (text: string) => {
     const n = ++asked.current;
-    const rows = ((await p.search(text)) ?? []) as Any[];
+    let rows: Any[];
+    try {
+      rows = ((await p.search(text)) ?? []) as Any[];
+    } catch {
+      rows = []; // a search the caller may not run offers nothing
+    }
     const found = rows.map((r) => ({ value: String(p.keyOf(r)), label: String(p.label(r)) }));
     for (const o of found) labels.current[o.value] = o.label;
     if (n === asked.current) setOptions(found);
