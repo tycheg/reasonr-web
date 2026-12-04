@@ -125,7 +125,10 @@ function asFile(v: unknown): FileValue | null {
   return f && typeof f === "object" && typeof f.id === "string" ? f : null;
 }
 
-/** useObjectURL reads a file's content with the session and gives it a URL. */
+/**
+ * useObjectURL reads a file's content with the session and gives it a URL,
+ * or "failed" when the engine has no content for it.
+ */
 function useObjectURL(f: FileValue | null): string | undefined {
   const { api } = useScreen();
   const [url, setUrl] = useState<string>();
@@ -136,7 +139,7 @@ function useObjectURL(f: FileValue | null): string | undefined {
     api.download(f.id).then((b) => {
       u = URL.createObjectURL(b);
       if (live) setUrl(u);
-    }).catch(() => {});
+    }, () => live && setUrl(failed));
     return () => {
       live = false;
       if (u) URL.revokeObjectURL(u);
@@ -145,25 +148,36 @@ function useObjectURL(f: FileValue | null): string | undefined {
   return url;
 }
 
+const failed = "failed";
+
 function FileLink({ value, rr }: Any) {
   const { api } = useScreen();
+  const t = useT();
+  const [gone, setGone] = useState(false);
   const f = asFile(value);
   if (!f) return null;
   const open = async () => {
-    const u = URL.createObjectURL(await api.download(f.id));
+    let u: string;
+    try {
+      u = URL.createObjectURL(await api.download(f.id));
+    } catch {
+      setGone(true);
+      return;
+    }
     window.open(u, "_blank", "noopener");
     setTimeout(() => URL.revokeObjectURL(u), 60_000);
   };
   return (
     <Space {...rr.root}>
       <AButton type="link" style={{ padding: 0 }} onClick={() => void open()}>{f.name}</AButton>
-      <Typography.Text type="secondary">{size(f.size)}</Typography.Text>
+      <Typography.Text type={gone ? "danger" : "secondary"}>{gone ? t("fileUnavailable") : size(f.size)}</Typography.Text>
     </Space>
   );
 }
 
 function Thumb({ f }: { f: FileValue }) {
   const url = useObjectURL(f);
+  if (url === failed) return <FileLink value={f} rr={{ root: {} }} />;
   return url ? <Image width={96} height={96} style={{ objectFit: "cover" }} src={url} alt={f.name} /> : <span>{f.name}</span>;
 }
 

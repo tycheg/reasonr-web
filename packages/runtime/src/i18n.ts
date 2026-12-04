@@ -34,6 +34,7 @@ const texts: Record<Lang, Record<string, string>> = {
     add: "Add",
     clear: "Clear",
     total: "Total",
+    fileUnavailable: "the file is unavailable",
     "rule.required": "required",
     "rule.type": "a value of another type",
     "rule.format": "a wrong format",
@@ -67,6 +68,7 @@ const texts: Record<Lang, Record<string, string>> = {
     yes: "Ja",
     no: "Nein",
     total: "Gesamt",
+    fileUnavailable: "die Datei ist nicht verfügbar",
     upload: "Hochladen",
     permissionGroups: "Berechtigungsgruppen",
     overdue: "Überfällig",
@@ -185,12 +187,16 @@ export function formatValue(type: string | undefined, value: Value, lang: Lang):
       const d = new Date(value + "T00:00:00Z");
       return isNaN(d.getTime()) ? value : new Intl.DateTimeFormat(loc, { dateStyle: "medium", timeZone: "UTC" }).format(d);
     }
+    if (t === "bigint") return value;
     if (t === "decimal" && value.trim() !== "" && !isNaN(Number(value))) {
       return new Intl.NumberFormat(loc, { maximumFractionDigits: 20 }).format(Number(value));
     }
     return value;
   }
   if (typeof value === "number") {
+    // An integer names as often as it counts, a year or a position: its
+    // digits go as they are, 2020, not 2,020.
+    if (t === "int" || t === "bigint") return String(value);
     return new Intl.NumberFormat(loc, { maximumFractionDigits: 20 }).format(value);
   }
   if (typeof value === "boolean") {

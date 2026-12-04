@@ -5,6 +5,10 @@ import { detectLang, formatValue, saveLang } from "@tycheg/reasonr-runtime";
 describe("formatValue", () => {
   it("formats money by the language", () => {
     expect(formatValue("Money", { amount: "1234.5", currency: "usd" }, "en")).toBe("$1,234.50");
+    // An integer is a year or a position as often as a count: no grouping.
+    expect(formatValue("int", 2020, "en")).toBe("2020");
+    expect(formatValue("int?", 12345, "de")).toBe("12345");
+    expect(formatValue("float", 1234.5, "en")).toBe("1,234.5");
     expect(formatValue("Money", { amount: "1234.5", currency: "usd" }, "de")).toBe("1.234,50 $");
   });
   it("formats dates and timestamps", () => {
@@ -14,7 +18,7 @@ describe("formatValue", () => {
   });
   it("formats numbers, booleans and the rest", () => {
     expect(formatValue("decimal", "1234.25", "de")).toBe("1.234,25");
-    expect(formatValue("int", 12000, "en")).toBe("12,000");
+    expect(formatValue("int", 12000, "en")).toBe("12000");
     expect(formatValue("bool", true, "de")).toBe("Ja");
     expect(formatValue("Permission", "Organization.Employee.UpdateContacts", "en")).toBe("Employee: Update contacts");
     expect(formatValue("string", "Austin", "de")).toBe("Austin");

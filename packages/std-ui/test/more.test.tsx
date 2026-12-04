@@ -160,6 +160,19 @@ describe("files", () => {
     expect(container.querySelector('[data-rr="link"]')!.textContent).toBe("a.pdf2.0 KB");
   });
 
+  it("a file the engine has no content for says so, in a link and in a gallery", async () => {
+    const download = vi.fn().mockRejectedValue(new Error("HTTP 404"));
+    const { FileLink, Gallery } = primitives;
+    const { container } = show(<>
+      <FileLink value={{ id: "f1", name: "a.pdf", media: "application/pdf", size: 2048 }} rr={rr("link")} />
+      <Gallery value={[{ id: "f2", name: "b.png", media: "image/png", size: 10 }]} rr={rr("gallery")} />
+    </>, env({ download }));
+    fireEvent.click(container.querySelector('[data-rr="link"] button')!);
+    await waitFor(() => expect(container.querySelector('[data-rr="link"]')!.textContent).toBe("a.pdfthe file is unavailable"));
+    // The gallery's image could not load: it is a link with the name instead.
+    await waitFor(() => expect(container.querySelector('[data-rr="gallery"] button')?.textContent).toBe("b.png"));
+  });
+
   it("a suggest input offers the rows of its query and keeps typed text", async () => {
     const suggest = vi.fn().mockResolvedValue([{ label: "6th St, Austin" }, { label: "6th Ave, Austin" }]);
     const onChange = vi.fn();

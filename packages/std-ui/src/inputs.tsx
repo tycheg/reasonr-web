@@ -144,12 +144,14 @@ function ScopeInput({ value, onChange, rr }: Any) {
 function AudioPlayer({ value, rr }: Any) {
   const { api } = useScreen();
   const [url, setURL] = useState<string>();
+  const [gone, setGone] = useState(false); // the engine has no content for it
   const f = value as FileValue | null | undefined;
   useEffect(() => () => { if (url) URL.revokeObjectURL(url); }, [url]);
   if (!f) return null;
   if (!url) {
     return (
-      <AButton {...rr.root} onClick={async () => setURL(URL.createObjectURL(await api.download(f.id)))} title={f.name}>
+      <AButton {...rr.root} onClick={() => api.download(f.id).then((b) => setURL(URL.createObjectURL(b)), () => setGone(true))}
+        danger={gone} title={f.name}>
         ▶ {f.name}
       </AButton>
     );
