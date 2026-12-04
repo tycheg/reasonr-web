@@ -1,7 +1,7 @@
 // The primitives of the pilot plans (0028, 0031, 0032): machine states,
 // countdowns, numbers, charts, timelines and files.
 import { AutoComplete, Button as AButton, Flex, Image, Input, Space, Statistic, Steps, Tag as ATag, Timeline as ATimeline, Typography } from "antd";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { fileToken, useLabel, useScreen, useT, type FileValue, type Page, type RowItem } from "@tycheg/reasonr-runtime";
 
 type Any = Record<string, any>;
@@ -85,16 +85,21 @@ function Chart(p: Any) {
   return (
     <div {...p.rr.root} style={{ minWidth: 240 }}>
       {p.caption && <Typography.Text strong>{p.caption}</Typography.Text>}
-      <Flex vertical gap={4} style={{ marginTop: 8 }}>
+      {/* The labels take the width the longest needs, up to 40%; the bars share the rest. */}
+      <div style={{ display: "grid", gridTemplateColumns: "minmax(60px, max-content) 1fr", columnGap: 8, rowGap: 4, marginTop: 8, alignItems: "center" }}>
         {bars.map((b, i) => (
-          <Flex key={i} gap={8} align="center">
-            <span style={{ width: 120, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.label}</span>
-            <div role="meter" aria-label={b.label} aria-valuenow={b.amount} aria-valuemin={0} aria-valuemax={max}
-              style={{ height: 14, width: `${(b.amount / max) * 100}%`, minWidth: 2, background: "var(--ant-color-primary, #1677ff)", borderRadius: 3 }} />
-            <span style={{ fontVariantNumeric: "tabular-nums" }}>{b.amount}</span>
-          </Flex>
+          <Fragment key={i}>
+            <span title={b.label} style={{ maxWidth: "40vw", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{b.label}</span>
+            <Flex gap={8} align="center">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div role="meter" aria-label={b.label} aria-valuenow={b.amount} aria-valuemin={0} aria-valuemax={max}
+                  style={{ height: 14, width: `${(b.amount / max) * 100}%`, minWidth: 2, background: "var(--ant-color-primary, #1677ff)", borderRadius: 3 }} />
+              </div>
+              <span style={{ fontVariantNumeric: "tabular-nums" }}>{b.amount}</span>
+            </Flex>
+          </Fragment>
         ))}
-      </Flex>
+      </div>
     </div>
   );
 }
