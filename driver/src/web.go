@@ -158,6 +158,9 @@ func (d *Driver) EnableFeature(ctx context.Context, name string) error {
 // Section is the section of the next step (reasonr.SectionDriver).
 func (d *Driver) Section(s reasonr.Section) { d.section = s }
 
+// Now is the scenario clock of the API driver beneath (reasonr.ClockDriver).
+func (d *Driver) Now() time.Time { return d.h.Now() }
+
 func (d *Driver) Advance(ctx context.Context, dur time.Duration) (*reasonr.Step, error) {
 	return d.h.Advance(ctx, dur)
 }
