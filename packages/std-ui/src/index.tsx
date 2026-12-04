@@ -3,13 +3,13 @@
 // plugged in by replacing implementations one by one.
 import {
   Button as AButton, Card as ACard, Checkbox as ACheckbox, Descriptions, Flex, Form as AForm, Input, InputNumber,
-  Drawer, List as AList, Menu as AMenu, Modal, Pagination, Select as ASelect, Space, Table as ATable, Tabs as ATabs, Tag as ATag, theme as antTheme, Typography,
+  Drawer, List as AList, Modal, Pagination, Select as ASelect, Space, Table as ATable, Tabs as ATabs, Tag as ATag, theme as antTheme, Typography,
 } from "antd";
-import { lazy, Suspense, useContext, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLabel, useScreen, useT, type Item, type Page, type Paging, type Registry, type RowItem, type RR, type Sorting } from "@tycheg/reasonr-runtime";
 
 import { inputs } from "./inputs";
-import { MenuMode } from "./menu";
+import { Menu, MenuGroup } from "./navmenu";
 import { more, stateTone } from "./more";
 import { usePhone } from "./theme";
 
@@ -22,12 +22,6 @@ const items = (list?: Item[]) => (list ?? []).map((it) => <span key={it.key}>{it
 
 // ---------------------------------------------------------------------------
 // Navigation and layout
-
-function Menu({ children }: { children?: Item[] }) {
-  const mode = useContext(MenuMode);
-  return <AMenu mode={mode} selectable={false} items={(children ?? []).map((it) => ({ key: it.key, label: it.node }))}
-    style={mode === "horizontal" ? { justifyContent: "center", borderBottom: 0 } : undefined} />;
-}
 
 /** Tabs: each tab is a link to its screen, and the open screen's tab is active. */
 function Tabs({ children }: { children?: Item[] }) {
@@ -510,7 +504,7 @@ const PolygonEditor = lazyMap("PolygonEditor");
 
 /** The standard catalog implementations by the primitive names of std/ui.rr. */
 export const primitives: Registry = {
-  Menu, Tabs, Link, Toolbar, Row, Stack, Section,
+  Menu, MenuGroup, Tabs, Link, Toolbar, Row, Stack, Section,
   Table, List, Card,
   Text, Tag, DateTime, Fields, Items,
   Form, Edit, Confirm, Button,

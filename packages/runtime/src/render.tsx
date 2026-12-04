@@ -18,6 +18,13 @@ export interface Item {
   field?: string;
   /** The element id of an input, for its label (htmlFor). */
   inputId?: string;
+  /**
+   * A child primitive with screens of its own (a MenuGroup in a Menu): its
+   * name, its items and its literal parameters.
+   */
+  primitive?: string;
+  items?: Item[];
+  params?: Record<string, Value>;
 }
 
 /** An element of a row part: a caption and the row rendering. */
@@ -339,10 +346,18 @@ function items(env: ScreenEnv, owner: Node, nodes: Node[] | undefined, s: Scope,
       },
     }));
   }
-  return list.filter((c) => visible(env, c, s)).map((c) => ({
-    key: String(c.id), label: c.label, node: renderNode(env, c, s), screen: c.to?.screen, field: c.field,
-    inputId: c.kind === "field" && c.input ? makeRR(env, c, s).input(c.field ?? "").id : undefined,
-  }));
+  return list.filter((c) => visible(env, c, s)).map((c) => {
+    const it: Item = {
+      key: String(c.id), label: c.label, node: renderNode(env, c, s), screen: c.to?.screen, field: c.field,
+      inputId: c.kind === "field" && c.input ? makeRR(env, c, s).input(c.field ?? "").id : undefined,
+    };
+    if (c.kind === "primitive" && c.primitive && c.children?.some((x) => x.to)) {
+      it.primitive = c.primitive;
+      it.items = items(env, c, c.children, s, 0) as Item[];
+      it.params = Object.fromEntries((c.params ?? []).filter((p) => p.value?.value !== undefined).map((p) => [p.name, p.value!.value!]));
+    }
+    return it;
+  });
 }
 
 function Primitive({ env, n, s, extra }: { env: ScreenEnv; n: Node; s: Scope; extra: Record<string, unknown> }) {
