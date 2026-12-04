@@ -468,9 +468,13 @@ func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c c
 
 // received waits for the runtime's receipts of what the step gave the user
 // (kind:name, window.__reasonr.receipts); one that does not come is the
-// engine's answer the UI did not show.
+// engine's answer the UI did not show. A page without the list has a
+// runtime older than receipts: nothing is checked.
 func (d *Driver) received(page playwright.Page, want []string) error {
 	if len(want) == 0 {
+		return nil
+	}
+	if has, err := page.Evaluate(`() => Array.isArray(window.__reasonr && window.__reasonr.receipts)`); err == nil && has == false {
 		return nil
 	}
 	_, err := page.WaitForFunction(`want => {

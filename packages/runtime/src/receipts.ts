@@ -12,7 +12,12 @@ export interface Receipt {
   at: number;
 }
 
-type Hooks = { receipts?: Receipt[] };
+type Hooks = { inputs: Record<string, unknown>; receipts?: Receipt[] };
+
+function hooks(): Hooks {
+  const w = window as unknown as { __reasonr?: Hooks };
+  return (w.__reasonr ??= { inputs: {} });
+}
 
 let sink: ((batch: Receipt[]) => void) | null = null;
 let queue: Receipt[] = [];
@@ -21,9 +26,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 /** receipt records that something reached the user. */
 export function receipt(kind: Receipt["kind"], name: string): void {
   const r: Receipt = { kind, name, at: Date.now() };
-  const w = window as unknown as { __reasonr?: Hooks & { inputs: Record<string, unknown> } };
-  w.__reasonr ??= { inputs: {} };
-  (w.__reasonr.receipts ??= []).push(r);
+  (hooks().receipts ??= []).push(r);
   if (!sink) return;
   queue.push(r);
   // A batch a second at most: a screen's receipts go in one request.
@@ -37,8 +40,14 @@ function flush() {
   if (batch.length && sink) sink(batch);
 }
 
-/** sendReceipts sets where the batches go; null — they stay in the page. */
+/**
+ * sendReceipts sets where the batches go; null — they stay in the page. The
+ * app calls it at the start, which puts an empty list in the page: a page
+ * without one has a runtime that keeps no receipts, and the UI test runner
+ * does not wait for them.
+ */
 export function sendReceipts(to: ((batch: Receipt[]) => void) | null): void {
+  hooks().receipts ??= [];
   sink = to;
   if (!to) queue = [];
 }
