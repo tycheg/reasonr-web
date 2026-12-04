@@ -445,16 +445,55 @@ func (d *Driver) command(ctx context.Context, page playwright.Page, s *step, c c
 	if err := d.h.Response(st, resp.Status(), body, s.caller, s.arena); err != nil {
 		return nil, "", err
 	}
+	// What the response gives the user — its errors and its notifications
+	// to the initiator — must reach them: the runtime's receipts say so
+	// (pilot plan F16).
+	var want []string
+	for _, be := range st.Errors {
+		want = append(want, "error:"+be.Name)
+	}
+	for _, n := range st.Notifications {
+		if ti := d.r.Schema.Type(n.Owner); ti != nil && int(n.Name) < len(ti.Methods) {
+			want = append(want, "notification:"+ti.Methods[n.Name].Name)
+		}
+	}
+	if err := d.received(page, want); err != nil {
+		return nil, "", err
+	}
 	if err := d.h.Captured(ctx, st); err != nil {
 		return nil, "", err
 	}
-	for _, be := range st.Errors {
-		if err := page.Locator(sel("error:" + be.Name)).First().WaitFor(playwright.LocatorWaitForOptions{
-			State: playwright.WaitForSelectorStateAttached, Timeout: playwright.Float(3000)}); err != nil {
-			return nil, "", fmt.Errorf("error %s is not shown in the UI", be.Name)
+	return st, "", nil
+}
+
+// received waits for the runtime's receipts of what the step gave the user
+// (kind:name, window.__reasonr.receipts); one that does not come is the
+// engine's answer the UI did not show.
+func (d *Driver) received(page playwright.Page, want []string) error {
+	if len(want) == 0 {
+		return nil
+	}
+	_, err := page.WaitForFunction(`want => {
+		const got = new Set(((window.__reasonr && window.__reasonr.receipts) || []).map(r => r.kind + ":" + r.name));
+		return want.every(w => got.has(w));
+	}`, want, playwright.PageWaitForFunctionOptions{Timeout: playwright.Float(3000)})
+	if err == nil {
+		return nil
+	}
+	got, _ := page.Evaluate(`() => ((window.__reasonr && window.__reasonr.receipts) || []).map(r => r.kind + ":" + r.name)`)
+	var missing []string
+	have := map[string]bool{}
+	if list, ok := got.([]any); ok {
+		for _, g := range list {
+			have[fmt.Sprint(g)] = true
 		}
 	}
-	return st, "", nil
+	for _, w := range want {
+		if !have[w] {
+			missing = append(missing, w)
+		}
+	}
+	return fmt.Errorf("the engine sent %s, and the UI did not show it", strings.Join(missing, ", "))
 }
 
 // screenData is the screen data response.

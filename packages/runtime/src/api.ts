@@ -120,6 +120,14 @@ export class Api {
     }
   }
 
+  /** receipts sends a batch of UI receipts (F16); a lost batch costs a metric only. */
+  receipts(app: string, batch: unknown[]): void {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (this.session) headers["Authorization"] = this.session.authorization;
+    void fetch(`${this.base}/app/${enc(app)}/_receipts`, { method: "POST", headers, body: JSON.stringify({ receipts: batch }), keepalive: true })
+      .catch(() => {});
+  }
+
   /**
    * upload stores a file for a command argument of type file (plan 0028) and
    * returns its token, which the argument takes, with what the engine stored.

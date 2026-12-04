@@ -115,6 +115,8 @@ export interface Place {
 
 export interface Manifest {
   version: number;
+  /** The app sends its UI receipts to the engine (pilot plan F16). */
+  receipts?: boolean;
   app: string;
   lang: string;
   title: string;

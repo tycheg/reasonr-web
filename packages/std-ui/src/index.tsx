@@ -6,7 +6,7 @@ import {
   Drawer, List as AList, Modal, Pagination, Select as ASelect, Space, Table as ATable, Tabs as ATabs, Tag as ATag, theme as antTheme, Typography,
 } from "antd";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { useLabel, useScreen, useT, type Item, type Page, type Paging, type Registry, type RowItem, type RR, type Sorting } from "@tycheg/reasonr-runtime";
+import { receipt, useLabel, useScreen, useT, type Item, type Page, type Paging, type Registry, type RowItem, type RR, type Sorting } from "@tycheg/reasonr-runtime";
 
 import { inputs } from "./inputs";
 import { Menu, MenuGroup } from "./navmenu";
@@ -294,6 +294,10 @@ function Fieldset({ children }: { children?: Item[] }) {
 
 /** QueryErrors are why a query gave no data: each by its text, labeled by its name. */
 function QueryErrors({ errors }: { errors?: { name: string; text?: string }[] }) {
+  const names = (errors ?? []).map((e) => e.name).join(",");
+  useEffect(() => {
+    for (const n of names ? names.split(",") : []) receipt("error", n);
+  }, [names]);
   if (!errors?.length) return null;
   return (
     <Typography.Paragraph type="danger">
@@ -304,6 +308,10 @@ function QueryErrors({ errors }: { errors?: { name: string; text?: string }[] })
 
 /** Errors are a command's errors, all of them, each labeled by its name for UI tests. */
 function Errors({ errors, names }: { errors?: string[]; names?: string[] }) {
+  // The form shows its errors: a receipt for each (F16), once per answer.
+  useEffect(() => {
+    for (const n of names ?? []) receipt("error", n);
+  }, [errors, names]);
   if (!errors?.length) return null;
   return (
     <Typography.Paragraph type="danger">

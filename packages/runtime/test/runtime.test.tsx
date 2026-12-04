@@ -21,6 +21,7 @@ let sortedOrders = false;
 let rejected: unknown = null;
 let appStates: Record<string, unknown> | undefined;
 let staleOnce = false; // the first manifest names an order screen by an old hash
+let receiptsOn = false; // the manifest asks for UI receipts
 
 /** The orders screen with its table bound live: true. */
 function liveView() {
@@ -71,7 +72,7 @@ beforeEach(() => {
     const p = url.pathname;
     if (p === "/app/_login") return respond({ test: true });
     if (p === "/app/Admin") {
-      const m = { ...manifest, states: appStates };
+      const m = { ...manifest, states: appStates, receipts: receiptsOn };
       if (staleOnce) {
         staleOnce = false;
         m.screens = { ...m.screens, "Ordering.AdminOrder": "old" };
@@ -81,6 +82,7 @@ beforeEach(() => {
     if (p === "/app/Admin/screens/Ordering.AdminOrder.old.json") return respond({ error: "changed" }, 404);
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrder.")) return respond(orderView);
     if (p.startsWith("/app/Admin/screens/Ordering.AdminOrders.")) return respond(liveOrders ? liveView() : sortedOrders ? sortView() : ordersView);
+    if (p === "/app/Admin/_receipts") return Promise.resolve(new Response(null, { status: 204 }));
     if (call.method === "POST") return respond(rejected ?? { status: "accepted", position: "7", notifications: [] });
     const name = p.split("/")[3];
     if (data[name]) return respond(liveOrders && name === "Ordering.AdminOrders" ? { ...data[name], reads: ["Ordering.Order"] } : data[name]);
@@ -290,6 +292,23 @@ describe("web runtime", () => {
     expect(text("wrongState")).toBe("Not possible while the state is “on job”");
     expect(text("invalidArgument")).toBe("Invalid input: a value of another type");
   });
+  it("what reaches the user leaves a receipt, and the app sends them when asked", async () => {
+    receiptsOn = true;
+    rejected = { status: "rejected", errors: [{ name: "tooFar", args: {} }] };
+    open(`/ui/Admin/Ordering.AdminOrder?orderId=${o1}`);
+    await waitFor(() => expect(rr("open:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    fireEvent.click(rr("open:Admin.AdminOrder:Order.Edit")!);
+    await waitFor(() => expect(rr("submit:Admin.AdminOrder:Order.Edit")).not.toBeNull());
+    fireEvent.click(rr("submit:Admin.AdminOrder:Order.Edit")!);
+    const got = () => ((window as any).__reasonr?.receipts ?? []).map((r: any) => r.kind + ":" + r.name);
+    await waitFor(() => expect(got()).toContain("error:tooFar"));
+    expect(got()).toContain("screen:Ordering.AdminOrder");
+    await waitFor(() => expect(calls.some((c) => c.url === "/app/Admin/_receipts")).toBe(true), { timeout: 3000 });
+    const sent = calls.find((c) => c.url === "/app/Admin/_receipts")!.body as { receipts: { kind: string; name: string }[] };
+    expect(sent.receipts.map((r) => r.kind + ":" + r.name)).toContain("error:tooFar");
+    receiptsOn = false;
+  });
+
   it("an error toast shows the text, closes and goes away by itself", async () => {
     rejected = { status: "rejected", errors: [{ name: "tooFar", args: {} }] };
     const toast = () => document.querySelector('[data-rr="messages"] [data-rr="error:tooFar"]');

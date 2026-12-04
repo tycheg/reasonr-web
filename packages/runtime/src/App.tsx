@@ -5,6 +5,7 @@ import { Api, ApiError } from "./api";
 import { renderRoot, ScreenView, type Msg, type Registry, type ScreenEnv } from "./render";
 import { loadSession, oidcCallback, oidcLogin, saveSession, testSession, type Session } from "./session";
 import { detectLang, humanize, LangContext, saveLang, type Lang } from "./i18n";
+import { receipt, sendReceipts } from "./receipts";
 import type { Login, Manifest, Node, Screen, ScreenData, Value } from "./types";
 
 export interface AppProps {
@@ -93,6 +94,11 @@ export function App({ primitives, base = "", shell }: AppProps) {
       setProblem(e instanceof ApiError && e.status === 403 ? `You have no access to the app ${route.app}` : String(e)),
     );
   }, [api, session, route.app]);
+  // The receipts go to the engine when the app asks for them (F16).
+  useEffect(() => {
+    sendReceipts(manifest?.receipts ? (batch) => api.receipts(manifest.app, batch) : null);
+    return () => sendReceipts(null);
+  }, [api, manifest]);
   // An open page outlives a new model: a screen description by an old hash
   // is gone (404), and the page rereads the manifest.
   const stale = useCallback(() => {
@@ -135,12 +141,7 @@ export function App({ primitives, base = "", shell }: AppProps) {
   const screen = route.screen || startScreen(manifest);
   const messages = (
     <div data-rr="messages">
-      {msgs.map((m) => (
-        <div key={m.id} data-rr={`${m.kind}:${m.name}`} className={`rr-${m.kind}`}>
-          <span>{m.text}</span>
-          <button type="button" data-rr="close" aria-label="×" onClick={() => unsay(m.id)}>×</button>
-        </div>
-      ))}
+      {msgs.map((m) => <Toast key={m.id} m={m} close={() => unsay(m.id)} />)}
     </div>
   );
   const env0: ScreenEnv = {
@@ -161,6 +162,17 @@ export function App({ primitives, base = "", shell }: AppProps) {
         content={screen && <ScreenPage key={screen + JSON.stringify(route.params)} env0={env0} name={screen} params={route.params} after={route.after} stale={stale} />}
       />
     </LangContext.Provider>
+  );
+}
+
+/** A toast: a message or a notification, with its receipt when it shows. */
+function Toast({ m, close }: { m: Msg & { id: number }; close(): void }) {
+  useEffect(() => receipt(m.kind === "error" ? "error" : "notification", m.name), [m]);
+  return (
+    <div data-rr={`${m.kind}:${m.name}`} className={`rr-${m.kind}`}>
+      <span>{m.text}</span>
+      <button type="button" data-rr="close" aria-label="×" onClick={close}>×</button>
+    </div>
   );
 }
 
@@ -219,6 +231,10 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
     });
     load();
   }, [api, manifest, name, load, stale]);
+  const opened = !!view && !!data;
+  useEffect(() => {
+    if (opened) receipt("screen", name);
+  }, [opened, name]);
   if (problem) return <p data-rr="problem">{problem}</p>;
   if (!view || !data) return <p>…</p>;
   const env: ScreenEnv = {
