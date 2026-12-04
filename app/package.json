@@ -1,6 +1,6 @@
 {
   "name": "@tycheg/reasonr-app",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "private": true,
   "description": "The embedded build: the runtime and the standard catalog (web/bundle/src/dist)",
   "type": "module",
