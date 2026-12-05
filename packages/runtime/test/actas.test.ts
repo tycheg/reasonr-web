@@ -2,7 +2,7 @@
 // and the WebSocket's subprotocol.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Api, actAsHeader } from "../src/api";
-import { actAsURL, loadActAs, recentActAs, saveActAs, takeActAs } from "../src/session";
+import { actAsURL, loadActAs, loadSession, openActingAs, recentActAs, saveActAs, saveSession, takeActAs, takeSession } from "../src/session";
 
 const admin = { authorization: "Test role=admin", label: "admin" };
 
@@ -21,6 +21,31 @@ describe("acting as a user", () => {
     expect(location.hash).toBe("");
     expect(loadActAs("Office")).toBeNull();
     expect(recentActAs("Rider")).toEqual([{ id: "r1", label: "Sophia Reed" }]);
+  });
+
+  it("a tab opened acting as someone gets the session of the tab that opened it, once", () => {
+    saveSession(admin);
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    openActingAs("", "Rider", "r1", "Sophia Reed");
+    const url = open.mock.calls[0][0] as string;
+    open.mockRestore();
+    expect(url).toMatch(/^\/ui\/Rider\/#as=r1&label=Sophia\+Reed&from=/);
+    // The new tab: its own empty sessionStorage, the same localStorage.
+    sessionStorage.clear();
+    history.replaceState(null, "", url);
+    takeSession();
+    takeActAs("Rider");
+    expect(loadSession()).toEqual(admin);
+    expect(loadActAs("Rider")).toEqual({ id: "r1", label: "Sophia Reed" });
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("reasonr.handoff."))).toEqual([]);
+  });
+
+  it("a stale hand-off is dropped and never signs a tab in", () => {
+    localStorage.setItem("reasonr.handoff.k1", JSON.stringify({ session: admin, at: Date.now() - 120_000 }));
+    history.replaceState(null, "", actAsURL("", "Rider", "r1", "Sophia", "k1"));
+    takeSession();
+    expect(loadSession()).toBeNull();
+    expect(localStorage.getItem("reasonr.handoff.k1")).toBeNull();
   });
 
   it("the recent users are newest first, without repeats", () => {

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, 
 import { Api, ApiError } from "./api";
 import { renderRoot, ScreenView, type Msg, type Registry, type ScreenEnv } from "./render";
 import {
-  loadActAs, loadSession, oidcCallback, oidcLogin, recentActAs, saveActAs, saveSession, takeActAs, testSession,
+  loadActAs, loadSession, oidcCallback, oidcLogin, recentActAs, saveActAs, saveSession, takeActAs, takeSession, testSession,
   type ActAs, type Session,
 } from "./session";
 import { detectLang, humanize, LangContext, saveLang, type Lang } from "./i18n";
@@ -67,7 +67,10 @@ function routeURL(r: Route): string {
 }
 
 export function App({ primitives, base = "", shell }: AppProps) {
-  const [session, setSession] = useState<Session | null>(() => loadSession());
+  const [session, setSession] = useState<Session | null>(() => {
+    takeSession();
+    return loadSession();
+  });
   const [login, setLogin] = useState<Login | null>(null);
   const [route, setRoute] = useState<Route>(parseRoute);
   // The user this tab acts as in the app: from #as=… once, then the tab's own.

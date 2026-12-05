@@ -112,10 +112,12 @@ function With({ children }: { children?: Item[] }) {
 function OpenAs(p: Any) {
   const t = useT();
   const { api } = useScreen();
+  // user and label are fields of the row: the renderer passes them as
+  // getters.
   const row = (p.data ?? {}) as Any;
-  const id = row[p.user];
+  const id = p.user?.(row);
   if (!id) return null;
-  const who = String(row[p.label] ?? id);
+  const who = String(p.label?.(row) || id);
   const app = String(p.inApp);
   return (
     <AButton {...p.rr.root} onClick={() => openActingAs(api.base, app, String(id), who)}>

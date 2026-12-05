@@ -1,6 +1,7 @@
 // Sign-in (RFC §22): in the engine's test mode — "sign in as" an actor or a
 // role, in production — OIDC, the authorization code and PKCE.
 import type { Login } from "./types";
+import { randomUUID } from "./uuid";
 
 export interface Session {
   /** The value of the Authorization header. */
@@ -88,11 +89,14 @@ function remember(app: string, a: ActAs) {
 }
 
 /**
- * The address that opens an app acting as a user: #as=<id>&label=<who>.
- * The page takes it once and forgets the hash.
+ * The address that opens an app acting as a user: #as=<id>&label=<who>,
+ * and from=<key> when the tab opening it hands its session over. The page
+ * takes it once and forgets the hash.
  */
-export function actAsURL(base: string, app: string, id: string, label: string): string {
-  return `${base}/ui/${encodeURIComponent(app)}/#` + new URLSearchParams({ as: id, label }).toString();
+export function actAsURL(base: string, app: string, id: string, label: string, from?: string): string {
+  const q = new URLSearchParams({ as: id, label });
+  if (from) q.set("from", from);
+  return `${base}/ui/${encodeURIComponent(app)}/#` + q.toString();
 }
 
 /** takeActAs takes #as=… from the address for the app and clears the hash. */
@@ -106,12 +110,58 @@ export function takeActAs(app: string) {
 }
 
 /**
- * openActingAs opens an app acting as a user in a new tab. The tab starts
- * with a copy of this tab's session (window.open copies sessionStorage), so
- * the person stays signed in there.
+ * A session handed to a tab this one opens: browsers differ on whether a
+ * new tab gets a copy of sessionStorage, so the session goes through
+ * localStorage under a one-off key the address names. The new tab takes it
+ * and removes it; one not taken in a minute is dropped.
+ */
+const handoffPrefix = "reasonr.handoff.";
+const handoffTTL = 60_000;
+
+interface Handoff {
+  session: Session;
+  at: number;
+}
+
+function handOff(s: Session): string | undefined {
+  const key = randomUUID();
+  try {
+    localStorage.setItem(handoffPrefix + key, JSON.stringify({ session: s, at: Date.now() } satisfies Handoff));
+    return key;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * takeSession takes the session a tab handed over (#…from=<key>) into this
+ * tab's own, unless the tab is signed in already; stale hand-offs go.
+ */
+export function takeSession() {
+  try {
+    const from = location.hash.startsWith("#") ? new URLSearchParams(location.hash.slice(1)).get("from") : null;
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (!k?.startsWith(handoffPrefix)) continue;
+      const h = JSON.parse(localStorage.getItem(k) ?? "null") as Handoff | null;
+      const fresh = !!h && Date.now() - h.at < handoffTTL;
+      if (k === handoffPrefix + from) {
+        localStorage.removeItem(k);
+        if (fresh && !loadSession()) saveSession(h!.session);
+      } else if (!fresh) localStorage.removeItem(k);
+    }
+  } catch {
+    /* no storage — the new tab signs in itself */
+  }
+}
+
+/**
+ * openActingAs opens an app acting as a user in a new tab, handing it this
+ * tab's session so the person stays signed in there.
  */
 export function openActingAs(base: string, app: string, id: string, label: string) {
-  window.open(actAsURL(base, app, id, label), "_blank");
+  const s = loadSession();
+  window.open(actAsURL(base, app, id, label, s ? handOff(s) : undefined), "_blank");
 }
 
 /** The test mode sign-in: an actor with an identifier, roles, the data tenant. */
