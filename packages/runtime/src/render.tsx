@@ -6,6 +6,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type C
 import { ApiError, type Api } from "./api";
 import type { Arg, BusinessError, Manifest, Node, NodeState, Notification, Screen, TypeView, Value } from "./types";
 import { formatValue, humanize, useLang, useT } from "./i18n";
+import { randomUUID } from "./uuid";
 
 /** An element of a part or of a primitive's children: a caption and a node. */
 export interface Item {
@@ -412,7 +413,7 @@ function InputNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
  */
 function newID(): string {
   const w = window as unknown as { __reasonr?: { ids?: string[] } };
-  return w.__reasonr?.ids?.shift() ?? crypto.randomUUID();
+  return w.__reasonr?.ids?.shift() ?? randomUUID();
 }
 
 /**

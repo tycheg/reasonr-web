@@ -7,6 +7,7 @@ import { loadSession, oidcCallback, oidcLogin, saveSession, testSession, type Se
 import { detectLang, humanize, LangContext, saveLang, type Lang } from "./i18n";
 import { receipt, sendReceipts } from "./receipts";
 import type { Login, Manifest, Node, Screen, ScreenData, Value } from "./types";
+import { randomUUID } from "./uuid";
 
 export interface AppProps {
   /** Primitive implementations: the module's own over the catalog. */
@@ -274,7 +275,7 @@ function DefaultShell({ title, user, menu, messages, content, onLogout }: ShellP
 /** The engine's test mode login (§5.5): an actor with an identifier, or roles. */
 function TestLogin({ onLogin }: { onLogin(s: Session): void }) {
   const [actor, setActor] = useState("");
-  const [id, setID] = useState<string>(() => crypto.randomUUID());
+  const [id, setID] = useState<string>(() => randomUUID());
   const [roles, setRoles] = useState("");
   const [tenant, setTenant] = useState("");
   return (
