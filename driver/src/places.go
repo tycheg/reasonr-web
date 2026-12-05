@@ -68,6 +68,17 @@ type cand struct {
 	place  reasonr.UIPlace
 	screen *reasonr.UIScreen
 	node   *reasonr.UINode
+	// search is a query a form's input runs as its primitive's parameter
+	// (an EntityPicker's search); node is then the input bound to it.
+	search *search
+}
+
+// search is a primitive's query parameter of a form's input: a place the
+// user reaches by filling the form and opening the input.
+type search struct {
+	param string // the parameter: search
+	form  string // the form's place
+	input string // the input's label: input:<form place>.<field>
 }
 
 // candidates are the applicable places of a step (RFC §27.3, item 1): the
@@ -96,6 +107,9 @@ func (d *Driver) candidates(s *step, command bool) []cand {
 			out = append(out, cand{app: d.r.UI.App(a.Name), place: p, screen: sc, node: n})
 		}
 	}
+	if !command {
+		out = append(out, d.searches(s, apps)...)
+	}
 	// --place narrows the places of its method's steps; the other steps are as usual.
 	for _, c := range out {
 		if c.place.Name == d.r.Place {
@@ -103,6 +117,60 @@ func (d *Driver) candidates(s *step, command bool) []cand {
 		}
 	}
 	return out
+}
+
+// searches are the inputs of the apps' forms whose primitive runs the
+// step's query as a parameter (an EntityPicker's search): a form's input
+// passes the form's values to it. They are places of the step, though not
+// of the coverage: the form they serve is.
+func (d *Driver) searches(s *step, apps []reasonr.UIApp) []cand {
+	var out []cand
+	for i := range apps {
+		a := &apps[i]
+		if !d.enters(a, s.caller) {
+			continue
+		}
+		app := d.r.UI.App(a.Name)
+		for _, name := range a.Screens {
+			sc := d.r.UI.Screen(name)
+			if sc == nil {
+				continue
+			}
+			var walk func(ns []reasonr.UINode, form string)
+			walk = func(ns []reasonr.UINode, form string) {
+				for i := range ns {
+					n := &ns[i]
+					f := form
+					if n.Bind != nil && n.Bind.Command {
+						f = placeName(a, sc.Name, n.ID)
+					}
+					if f != "" && n.Kind == "field" && n.Input {
+						for _, pv := range n.Params {
+							if q := pv.Query; q != nil && q.Type == s.ti.Name && q.Method == s.mi.Name {
+								node := &reasonr.UINode{ID: n.ID, Kind: n.Kind, Field: n.Field, Bind: q}
+								out = append(out, cand{app: app, screen: sc, node: node,
+									place:  reasonr.UIPlace{Name: f + "." + n.Field + ":" + pv.Name, Screen: sc.Name, Node: n.ID, Type: q.Type, Method: q.Method},
+									search: &search{param: pv.Name, form: f, input: "input:" + f + "." + n.Field}})
+							}
+						}
+					}
+					walk(n.Children, f)
+				}
+			}
+			walk(sc.Nodes, "")
+		}
+	}
+	return out
+}
+
+// placeName is the name of the place of a screen's node in an app, or "".
+func placeName(a *reasonr.UIApp, screen string, node int) string {
+	for _, p := range a.Places {
+		if p.Screen == screen && p.Node == node {
+			return p.Name
+		}
+	}
+	return ""
 }
 
 func web(a *reasonr.UIApp) bool {
@@ -537,6 +605,9 @@ func targetShown(resp playwright.Response, s *step, c cand) (string, error) {
 }
 
 func (d *Driver) query(page playwright.Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
+	if c.search != nil {
+		return d.searched(page, s, c, path)
+	}
 	dataPath := "/app/" + c.app.Name + "/" + c.screen.Name
 	resp, err := page.ExpectResponse(func(r playwright.Response) bool {
 		return r.Request().Method() == "GET" && urlPath(r.URL()) == dataPath
@@ -603,6 +674,91 @@ func (d *Driver) query(page playwright.Page, s *step, c cand, path string) (*rea
 		return nil, "", fmt.Errorf("result %s is not shown in the UI", c.place.Name)
 	}
 	return st, "", nil
+}
+
+// searched runs a step through a form input's search: it fills the form's
+// inputs the search reads with the step's values and opens the input, whose
+// primitive runs the search; the answer to the request with every value
+// is the step's result.
+func (d *Driver) searched(page playwright.Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
+	dataPath := "/app/" + c.app.Name + "/" + c.screen.Name
+	_, err := page.ExpectResponse(func(r playwright.Response) bool {
+		return r.Request().Method() == "GET" && urlPath(r.URL()) == dataPath
+	}, func() error { return d.open(page, c, path) })
+	if errors.Is(err, errNoScreen) {
+		return nil, "the place is hidden", nil
+	}
+	if err != nil {
+		return nil, "the screen did not open: " + err.Error(), nil
+	}
+	inputs := map[string]json.RawMessage{}
+	asked := map[string]json.RawMessage{}
+	for _, a := range c.node.Bind.Args {
+		v, ok := s.args[a.Name]
+		if !ok || string(v) == "null" {
+			continue
+		}
+		if a.From != reasonr.UIFromForm {
+			return nil, "the search's " + a.Name + " is not a form input", nil
+		}
+		inputs[a.Field] = v
+		asked[a.Name] = v
+	}
+	if err := d.setInputs(page, c.search.form, inputs); err != nil {
+		return nil, "inputs: " + err.Error(), nil
+	}
+	suffix := dataPath + "/" + strconv.Itoa(c.node.ID)
+	resp, err := page.ExpectResponse(func(r playwright.Response) bool {
+		return r.Request().Method() == "GET" && urlPath(r.URL()) == suffix && searchArgs(r.URL(), c.search.param, asked)
+	}, func() error { return page.Locator(sel(c.search.input)).First().Click() })
+	if err != nil {
+		return nil, "the search: " + err.Error(), nil
+	}
+	b, err := resp.Body()
+	if err != nil {
+		return nil, "", err
+	}
+	var one struct {
+		Data   json.RawMessage   `json:"data"`
+		Errors []json.RawMessage `json:"errors"`
+	}
+	if err := json.Unmarshal(b, &one); err != nil {
+		return nil, "", err
+	}
+	st := d.h.NewStep()
+	for _, raw := range one.Errors {
+		be, err := d.h.DecodeError(raw)
+		if err != nil {
+			return nil, "", err
+		}
+		st.Errors = append(st.Errors, be)
+	}
+	if len(st.Errors) > 0 || len(one.Data) == 0 {
+		return st, "", nil
+	}
+	if st.Result, err = d.h.DecodeJSON(st.Arena, *s.mi.Result, one.Data); err != nil {
+		return nil, "", fmt.Errorf("result: %w", err)
+	}
+	return st, "", nil
+}
+
+// searchArgs reports whether a request runs the primitive parameter param
+// with every value asked.
+func searchArgs(raw, param string, asked map[string]json.RawMessage) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Query().Get("param") != param {
+		return false
+	}
+	var args map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(u.Query().Get("args")), &args); err != nil {
+		return len(asked) == 0
+	}
+	for name, want := range asked {
+		if v, ok := args[name]; !ok || !jsonEqual(v, want) {
+			return false
+		}
+	}
+	return true
 }
 
 // filters gives the step's values for the place's filters that differ from

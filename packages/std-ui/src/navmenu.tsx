@@ -96,7 +96,14 @@ export function Menu({ children }: { children?: Item[] }) {
   }
 
   const row = (it: Item, extra?: ReactNode) => (
-    <div key={it.key} className="rr-menu-item" style={{ display: "flex", alignItems: "center", gap: 4, padding: "6px 12px 6px 24px", borderRadius: 6 }}>
+    // The whole row opens its screen, not only the text: a click beside the
+    // link clicks it (the pin keeps its own click).
+    <div key={it.key} className="rr-menu-item" style={{ display: "flex", alignItems: "center", gap: 4, padding: "6px 12px 6px 24px", borderRadius: 6 }}
+      onClick={(e) => {
+        const target = e.target as HTMLElement;
+        if (target.closest("a, button")) return;
+        e.currentTarget.querySelector<HTMLAnchorElement>("a[href]")?.click();
+      }}>
       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{it.node}</span>
       {extra}
       <button type="button" data-rr={"pin:" + it.screen} aria-label={isPinned(it.screen) ? t("unpin") : t("pin")} title={isPinned(it.screen) ? t("unpin") : t("pin")}
@@ -117,6 +124,7 @@ export function Menu({ children }: { children?: Item[] }) {
   return (
     <nav data-rr="menu" style={{ paddingBottom: 16 }}>
       <style>{`.rr-menu-item a { color: ${token.colorText}; text-decoration: none; }
+        .rr-menu-item { cursor: pointer; }
         .rr-menu-item:hover { background: ${token.colorFillTertiary}; }
         .rr-pin { border: 0; background: none; cursor: pointer; color: ${token.colorTextQuaternary}; font-size: 14px; padding: 0 2px; opacity: 0; }
         .rr-menu-item:hover .rr-pin, .rr-pin:focus-visible, .rr-pin.rr-pinned { opacity: 1; }

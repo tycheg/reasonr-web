@@ -12,6 +12,7 @@ import { inputs } from "./inputs";
 import { Menu, MenuGroup } from "./navmenu";
 import { more, stateTone } from "./more";
 import { usePhone } from "./theme";
+import { when } from "./when";
 
 export { Shell } from "./shell";
 export { UiProvider, useMedia, usePhone, useTheme, type Brand, type Mode, type ThemeState } from "./theme";
@@ -520,5 +521,6 @@ export const primitives: Registry = {
   EntityPicker, Group, ListInput,
   ...more,
   ...inputs,
+  ...when,
   Map, RouteMap, ZoneMap, CellMap, PolygonEditor,
 };

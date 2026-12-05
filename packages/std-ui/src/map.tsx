@@ -2,9 +2,9 @@
 // row at its position, captioned; the tiles come from the app manifest.
 import { maplibregl } from "./maplibre";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { useScreen, useT, type MapTiles, type Page } from "@tycheg/reasonr-runtime";
-import { Button as AButton } from "antd";
+import { Button as AButton, theme as antTheme } from "antd";
 
 type Any = Record<string, any>;
 
@@ -59,6 +59,7 @@ export function Map(p: Any) {
   const { manifest } = useScreen();
   const t = useT();
   const box = useRef<HTMLDivElement>(null);
+  const height = useFill(box, !!p.fill);
   const map = useRef<maplibregl.Map | null>(null);
   const markers = useRef<maplibregl.Marker[]>([]);
   const tiles = manifest?.map ?? defaultTiles;
@@ -115,10 +116,51 @@ export function Map(p: Any) {
     return () => void m.off("moveend", place);
   }, [key, p.cluster]);
 
+  // MapLibre measures its container: it redraws at a new height.
+  useEffect(() => void (p.fill && map.current?.resize()), [height, p.fill]);
+
   return (
     <div {...p.rr.root}>
-      <div ref={box} style={{ height: 360, width: "100%", borderRadius: 8, overflow: "hidden" }} role="region" aria-label={p.caption ?? "map"} />
+      <PopupTheme />
+      <div ref={box} style={{ height, width: "100%", borderRadius: 8, overflow: "hidden" }} role="region" aria-label={p.caption ?? "map"} />
       {p.hasMore && <AButton style={{ marginTop: 8 }} {...p.rr.more} onClick={p.loadMore}>{t("more")}</AButton>}
     </div>
+  );
+}
+
+/**
+ * useFill is the map's height: 360 px, or with fill the rest of the window
+ * below the map's top, at least 360 px; the map follows the window's size.
+ */
+function useFill(box: RefObject<HTMLDivElement | null>, fill: boolean): number {
+  const [h, setH] = useState(360);
+  useEffect(() => {
+    if (!fill || !box.current) return;
+    const fit = () => {
+      const el = box.current;
+      if (!el) return;
+      const top = el.getBoundingClientRect().top + window.scrollY;
+      // The shell's padding below the content, and a phone's tab bar.
+      const below = window.innerWidth < 768 ? 84 : 24;
+      setH(Math.max(360, Math.round(window.innerHeight - top - below)));
+    };
+    fit();
+    addEventListener("resize", fit);
+    return () => removeEventListener("resize", fit);
+  }, [box, fill]);
+  return h;
+}
+
+/** PopupTheme colors the markers' popups by the theme: text on a light popup stays readable in dark mode. */
+function PopupTheme() {
+  const { token } = antTheme.useToken();
+  return (
+    <style>{`.maplibregl-popup-content { background: ${token.colorBgElevated}; color: ${token.colorText};
+      box-shadow: ${token.boxShadowSecondary}; border-radius: ${token.borderRadius}px; font: 13px/18px ${token.fontFamily}; }
+      .maplibregl-popup-close-button { color: ${token.colorTextSecondary}; }
+      .maplibregl-popup-anchor-bottom .maplibregl-popup-tip { border-top-color: ${token.colorBgElevated}; }
+      .maplibregl-popup-anchor-top .maplibregl-popup-tip { border-bottom-color: ${token.colorBgElevated}; }
+      .maplibregl-popup-anchor-left .maplibregl-popup-tip { border-right-color: ${token.colorBgElevated}; }
+      .maplibregl-popup-anchor-right .maplibregl-popup-tip { border-left-color: ${token.colorBgElevated}; }`}</style>
   );
 }

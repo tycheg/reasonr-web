@@ -1,6 +1,6 @@
 // The client of the app API (adapters/http/appapi; RFC §22).
 import type { CommandResult, Login, Manifest, Notification, Screen, ScreenData, Value } from "./types";
-import type { Session } from "./session";
+import type { ActAs, Session } from "./session";
 
 export class ApiError extends Error {
   constructor(public status: number, public body: string) {
@@ -60,12 +60,22 @@ export function tokens<T>(v: T): T {
   return v;
 }
 
+/** The header with the user a caller acts as (the engine's X-Reasonr-Act-As). */
+export const actAsHeader = "X-Reasonr-Act-As";
+
 export class Api {
-  constructor(public base: string, public session: Session | null, public lang?: string) {}
+  constructor(public base: string, public session: Session | null, public lang?: string, public actAs?: ActAs | null) {}
+
+  /** The credentials headers: the session and the user acted as. */
+  private auth(headers: Record<string, string>) {
+    if (!this.session) return;
+    headers["Authorization"] = this.session.authorization;
+    if (this.actAs) headers[actAsHeader] = this.actAs.actor ? `${this.actAs.actor}:${this.actAs.id}` : this.actAs.id;
+  }
 
   private async get<T>(path: string, auth = true): Promise<T> {
     const headers: Record<string, string> = {};
-    if (auth && this.session) headers["Authorization"] = this.session.authorization;
+    if (auth) this.auth(headers);
     if (this.lang) headers["Accept-Language"] = this.lang;
     const resp = await fetch(this.base + path, { headers });
     const text = await resp.text();
@@ -106,7 +116,7 @@ export class Api {
 
   async command(app: string, screen: string, node: number, target: Value, args: Record<string, Value>): Promise<CommandResult> {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (this.session) headers["Authorization"] = this.session.authorization;
+    this.auth(headers);
     const resp = await fetch(`${this.base}/app/${enc(app)}/${enc(screen)}/${node}`, {
       method: "POST",
       headers,
@@ -123,7 +133,7 @@ export class Api {
   /** receipts sends a batch of UI receipts (F16); a lost batch costs a metric only. */
   receipts(app: string, batch: unknown[]): void {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
-    if (this.session) headers["Authorization"] = this.session.authorization;
+    this.auth(headers);
     void fetch(`${this.base}/app/${enc(app)}/_receipts`, { method: "POST", headers, body: JSON.stringify({ receipts: batch }), keepalive: true })
       .catch(() => {});
   }
@@ -134,7 +144,7 @@ export class Api {
    */
   async upload(file: Blob, name: string): Promise<UploadedFile> {
     const headers: Record<string, string> = { "Content-Type": file.type || "application/octet-stream" };
-    if (this.session) headers["Authorization"] = this.session.authorization;
+    this.auth(headers);
     const resp = await fetch(`${this.base}/api/files?name=${enc(name)}`, { method: "POST", headers, body: file });
     const text = await resp.text();
     if (!resp.ok) throw new ApiError(resp.status, text);
@@ -148,7 +158,7 @@ export class Api {
   async download(f: FileValue | string): Promise<Blob> {
     const url = typeof f === "string" ? `/api/files/${enc(f)}` : f.url ?? `/api/files/${enc(f.id)}`;
     const headers: Record<string, string> = {};
-    if (this.session) headers["Authorization"] = this.session.authorization;
+    this.auth(headers);
     const resp = await fetch(this.base + url, { headers });
     if (!resp.ok) throw new ApiError(resp.status, await resp.text());
     return resp.blob();
@@ -160,12 +170,15 @@ export class Api {
    * the tenant's change signals that live screens reread on (plan 0027).
    */
   subscribe(on: (n: Notification) => void, onChange?: (position: number, types?: string[]) => void): () => void {
-    if (!this.session) return () => {};
+    // Acting as a user, the WebSocket waits for the actor type the manifest names.
+    if (!this.session || (this.actAs && !this.actAs.actor)) return () => {};
     const url = new URL(this.base + "/api/ws" + (onChange ? "?changes=1" : ""), location.href);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    const protocols = ["reasonr", wsCredentials(this.session.authorization)];
+    if (this.actAs) protocols.push("actas." + base64url(`${this.actAs.actor}:${this.actAs.id}`));
     let ws: WebSocket;
     try {
-      ws = new WebSocket(url, ["reasonr", wsCredentials(this.session.authorization)]);
+      ws = new WebSocket(url, protocols);
     } catch {
       return () => {};
     }

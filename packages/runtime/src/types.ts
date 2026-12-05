@@ -128,6 +128,8 @@ export interface Manifest {
   types?: Record<string, TypeView>;
   messages?: Record<string, Message>;
   test?: boolean;
+  /** The caller's actor type: a tab acting as a user names them by it. */
+  actor?: string;
   /** The feature flags switched on for the user (RFC §23.4). */
   features?: string[];
   /** The visibility of the app's layout nodes for the user: access and if conditions. */

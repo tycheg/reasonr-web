@@ -3,7 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Api, ApiError } from "./api";
 import { renderRoot, ScreenView, type Msg, type Registry, type ScreenEnv } from "./render";
-import { loadSession, oidcCallback, oidcLogin, saveSession, testSession, type Session } from "./session";
+import {
+  loadActAs, loadSession, oidcCallback, oidcLogin, recentActAs, saveActAs, saveSession, takeActAs, testSession,
+  type ActAs, type Session,
+} from "./session";
 import { detectLang, humanize, LangContext, saveLang, type Lang } from "./i18n";
 import { receipt, sendReceipts } from "./receipts";
 import type { Login, Manifest, Node, Screen, ScreenData, Value } from "./types";
@@ -67,13 +70,23 @@ export function App({ primitives, base = "", shell }: AppProps) {
   const [session, setSession] = useState<Session | null>(() => loadSession());
   const [login, setLogin] = useState<Login | null>(null);
   const [route, setRoute] = useState<Route>(parseRoute);
+  // The user this tab acts as in the app: from #as=… once, then the tab's own.
+  const [actAs, setActAsState] = useState<ActAs | null>(() => {
+    const app = parseRoute().app;
+    takeActAs(app);
+    return loadActAs(app);
+  });
+  const setActAs = useCallback((a: ActAs | null) => {
+    saveActAs(route.app, a);
+    setActAsState(a);
+  }, [route.app]);
   const [manifest, setManifest] = useState<Manifest | null>(null);
   const [problem, setProblem] = useState<string>("");
   const [msgs, setMsgs] = useState<(Msg & { id: number })[]>([]);
   const msgSeq = useRef(0);
   const [lang, setLangState] = useState<Lang>(detectLang);
   const langState = useMemo(() => ({ lang, setLang: (l: Lang) => (saveLang(l), setLangState(l)) }), [lang]);
-  const api = useMemo(() => new Api(base, session, lang), [base, session, lang]);
+  const api = useMemo(() => new Api(base, session, lang, actAs), [base, session, lang, actAs]);
 
   useEffect(() => {
     new Api(base, null).login().then(setLogin, (e) => setProblem(String(e)));
@@ -91,10 +104,19 @@ export function App({ primitives, base = "", shell }: AppProps) {
   useEffect(() => {
     if (!session || !route.app) return;
     setManifest(null);
+    setProblem("");
     api.manifest(route.app).then(setManifest, (e) =>
-      setProblem(e instanceof ApiError && e.status === 403 ? `You have no access to the app ${route.app}` : String(e)),
+      setProblem(
+        e instanceof ApiError && e.status === 403
+          ? api.actAs ? `You may not act as ${api.actAs.label} in the app ${route.app}: ${e.body.trim()}` : `You have no access to the app ${route.app}`
+          : String(e),
+      ),
     );
   }, [api, session, route.app]);
+  // The manifest names the actor type acted as: the WebSocket needs it.
+  useEffect(() => {
+    if (actAs && manifest?.actor && actAs.actor !== manifest.actor) setActAs({ ...actAs, actor: manifest.actor });
+  }, [actAs, manifest, setActAs]);
   // The receipts go to the engine when the app asks for them (F16).
   useEffect(() => {
     sendReceipts(manifest?.receipts ? (batch) => api.receipts(manifest.app, batch) : null);
@@ -125,13 +147,15 @@ export function App({ primitives, base = "", shell }: AppProps) {
     setRoute(r);
   }, [route.app]);
   const logout = () => {
+    setActAs(null);
     saveSession(null);
     setSession(null);
     setManifest(null);
   };
 
   if (!route.app) return <p>Set the app in the address: /ui/&lt;App&gt;</p>;
-  if (problem) return <p data-rr="problem">{problem}</p>;
+  const acting = actAs && session && <ActingBar app={route.app} actAs={actAs} onSwitch={setActAs} />;
+  if (problem) return <>{acting}<p data-rr="problem">{problem}</p></>;
   if (!session) {
     if (!login) return <p>…</p>;
     if (login.test) return <TestLogin onLogin={(s) => (saveSession(s), setSession(s))} />;
@@ -146,7 +170,7 @@ export function App({ primitives, base = "", shell }: AppProps) {
     </div>
   );
   const env0: ScreenEnv = {
-    api, manifest, params: {}, states: manifest.states ?? {}, me: session.me, registry: primitives,
+    api, manifest, params: {}, states: manifest.states ?? {}, me: actAs ? actAs.id : session.me, registry: primitives,
     view: { version: 1, app: manifest.app, screen: "", lang: manifest.lang, platform: "web", title: manifest.title, nodes: [], types: manifest.types, messages: manifest.messages },
     navigate, back: () => history.back(), reload: () => {}, say,
     href: (s, p) => routeURL({ app: route.app, screen: s, params: p }),
@@ -154,15 +178,50 @@ export function App({ primitives, base = "", shell }: AppProps) {
   const Shell = shell ?? DefaultShell;
   return (
     <LangContext.Provider value={langState}>
+      {acting}
       <Shell
         title={manifest.title}
-        user={session.label}
+        user={actAs ? actAs.label : session.label}
         menu={renderRoot(env0)}
         messages={messages}
         onLogout={logout}
         content={screen && <ScreenPage key={screen + JSON.stringify(route.params)} env0={env0} name={screen} params={route.params} after={route.after} stale={stale} />}
       />
     </LangContext.Provider>
+  );
+}
+
+/**
+ * ActingBar says whom the tab acts as: the user, a switch to another one
+ * acted as lately, and a way back to oneself.
+ */
+function ActingBar({ app, actAs, onSwitch }: { app: string; actAs: ActAs; onSwitch(a: ActAs | null): void }) {
+  const recent = recentActAs(app).filter((a) => a.id !== actAs.id);
+  return (
+    <div data-rr="acting" role="status" style={{
+      position: "fixed", top: 8, left: "50%", transform: "translateX(-50%)", zIndex: 2000, display: "flex", alignItems: "center", gap: 8,
+      maxWidth: "calc(100vw - 32px)", padding: "4px 6px 4px 12px", borderRadius: 999, background: "#d46b08", color: "#fff",
+      font: "13px/20px system-ui, sans-serif", boxShadow: "0 2px 8px rgba(0,0,0,.25)",
+    }}>
+      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        Acting as <strong data-rr="acting:label">{actAs.label}</strong>
+      </span>
+      {recent.length > 0 && (
+        <select data-rr="acting:switch" aria-label="Act as another user" value=""
+          style={{ maxWidth: 140, border: 0, borderRadius: 999, padding: "1px 4px", font: "inherit" }}
+          onChange={(e) => {
+            const a = recent.find((x) => x.id === e.target.value);
+            if (a) onSwitch(a);
+          }}>
+          <option value="" disabled>Switch…</option>
+          {recent.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
+        </select>
+      )}
+      <button type="button" data-rr="acting:stop" onClick={() => onSwitch(null)}
+        style={{ border: 0, borderRadius: 999, padding: "1px 10px", background: "rgba(255,255,255,.25)", color: "inherit", font: "inherit", cursor: "pointer" }}>
+        Stop
+      </button>
+    </div>
   );
 }
 
