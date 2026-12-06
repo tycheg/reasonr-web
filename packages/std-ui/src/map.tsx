@@ -5,6 +5,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { useScreen, useT, type MapTiles, type Page } from "@tycheg/reasonr-runtime";
 import { Button as AButton, theme as antTheme } from "antd";
+import { useTheme } from "./theme";
 
 type Any = Record<string, any>;
 
@@ -18,9 +19,18 @@ export const defaultTiles: MapTiles = {
 export function rasterStyle(t: MapTiles): maplibregl.StyleSpecification {
   return {
     version: 8,
-    sources: { tiles: { type: "raster", tiles: [t.tiles], tileSize: 256, attribution: t.attribution } },
+    sources: { tiles: { type: "raster", tiles: [t.tiles ?? defaultTiles.tiles!], tileSize: 256, attribution: t.attribution } },
     layers: [{ id: "tiles", type: "raster", source: "tiles" }],
   };
+}
+
+/**
+ * mapStyle is the map's style from the manifest: the MapLibre style it
+ * names (the dark one in the dark theme), else its raster tiles.
+ */
+export function mapStyle(t: MapTiles, dark: boolean): string | maplibregl.StyleSpecification {
+  if (t.style) return dark && t.styleDark ? t.styleDark : t.style;
+  return rasterStyle(t);
 }
 
 export interface Point {
@@ -63,19 +73,20 @@ export function Map(p: Any) {
   const map = useRef<maplibregl.Map | null>(null);
   const markers = useRef<maplibregl.Marker[]>([]);
   const tiles = manifest?.map ?? defaultTiles;
+  const { dark } = useTheme();
   const pts = points(p.data, p.lat, p.lon, p.label);
   const key = JSON.stringify(pts.map((x) => [x.lat, x.lon, x.label]));
 
   useEffect(() => {
     if (!box.current) return;
-    const m = new maplibregl.Map({ container: box.current, style: rasterStyle(tiles), center: [0, 0], zoom: 1 });
+    const m = new maplibregl.Map({ container: box.current, style: mapStyle(tiles, dark), center: [0, 0], zoom: 1 });
     map.current = m;
     return () => {
       m.remove();
       map.current = null;
       markers.current = [];
     };
-  }, [tiles.tiles, tiles.attribution]);
+  }, [tiles.tiles, tiles.attribution, tiles.style, tiles.styleDark, dark]);
 
   useEffect(() => {
     const m = map.current;

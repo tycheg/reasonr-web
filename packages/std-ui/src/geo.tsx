@@ -7,7 +7,8 @@ import { cellToBoundary, isValidCell } from "h3-js";
 import { useEffect, useRef, useState } from "react";
 import { useScreen, useT, type Page } from "@tycheg/reasonr-runtime";
 import { Button as AButton, Space, theme as antTheme } from "antd";
-import { defaultTiles, rasterStyle } from "./map";
+import { defaultTiles, mapStyle } from "./map";
+import { useTheme } from "./theme";
 
 type Any = Record<string, any>;
 type Ring = [number, number][]; // [lon, lat], as GeoJSON
@@ -95,11 +96,12 @@ export function bounds(fc: Shapes): [[number, number], [number, number]] | null 
 function useMap(box: React.RefObject<HTMLDivElement | null>) {
   const { manifest } = useScreen();
   const tiles = manifest?.map ?? defaultTiles;
+  const { dark } = useTheme();
   const map = useRef<maplibregl.Map | null>(null);
   const [ready, setReady] = useState(false);
   useEffect(() => {
     if (!box.current) return;
-    const m = new maplibregl.Map({ container: box.current, style: rasterStyle(tiles), center: [0, 0], zoom: 1 });
+    const m = new maplibregl.Map({ container: box.current, style: mapStyle(tiles, dark), center: [0, 0], zoom: 1 });
     map.current = m;
     m.on("load", () => setReady(true));
     return () => {
@@ -107,7 +109,7 @@ function useMap(box: React.RefObject<HTMLDivElement | null>) {
       map.current = null;
       setReady(false);
     };
-  }, [tiles.tiles, tiles.attribution]);
+  }, [tiles.tiles, tiles.attribution, tiles.style, tiles.styleDark, dark]);
   return { map, ready };
 }
 

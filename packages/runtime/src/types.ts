@@ -145,8 +145,12 @@ export interface Manifest {
 
 /** A raster tile source: a URL template with {z}, {x} and {y}, and its attribution. */
 export interface MapTiles {
-  tiles: string;
+  /** Raster tiles: a URL with {z}, {x} and {y}. */
+  tiles?: string;
   attribution?: string;
+  /** A MapLibre style in place of the tiles, and the one for the dark theme. */
+  style?: string;
+  styleDark?: string;
 }
 
 /** The state of a node in the screen data. */
