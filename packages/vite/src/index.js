@@ -11,8 +11,8 @@
 //
 // An app may have a catalog of its own (opts.apps: app → directory, from
 // "reasonr": { "apps": … } of the UI build's package.json): the directory's
-// <Primitive>.tsx files are all the app draws, and its shell.tsx, if any,
-// exports the shell by default. virtual:reasonr/catalogs gives each such app
+// <Primitive>.tsx files are all the app draws, and its shell.tsx and
+// signin.tsx, if any, export the shell and the sign-in screen by default. virtual:reasonr/catalogs gives each such app
 // a loader of its catalog, so the entry point loads only the app's catalog:
 // an app on another design system does not get the standard catalog's
 // styles, and the others do not get its.
@@ -114,8 +114,10 @@ export default function reasonr(opts = {}) {
         if (d === undefined) return undefined;
         const r = registry(d);
         const shell = existsSync(join(d, "shell.tsx"));
+        const signIn = existsSync(join(d, "signin.tsx"));
         return `${r.imports.join("\n")}\n${shell ? `import Shell from ${JSON.stringify(join(d, "shell.tsx"))};\n` : ""}` +
-          `export default { primitives: ${r.entries}${shell ? ", Shell" : ""} };\n`;
+          `${signIn ? `import SignIn from ${JSON.stringify(join(d, "signin.tsx"))};\n` : ""}` +
+          `export default { primitives: ${r.entries}${shell ? ", Shell" : ""}${signIn ? ", SignIn" : ""} };\n`;
       }
       if (source === "\0" + programId) {
         if (!opts.model) return "export default null;\n";

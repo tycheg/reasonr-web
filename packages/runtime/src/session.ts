@@ -204,7 +204,7 @@ async function challenge(verifier: string) {
 }
 
 /** Go to the IdP sign-in page. */
-export async function oidcLogin(cfg: NonNullable<Login["oidc"]>) {
+export async function oidcLogin(cfg: NonNullable<Login["oidc"]>, opts: { loginHint?: string } = {}) {
   const d = await discover(cfg.issuer);
   const verifier = randomString(64);
   const state = randomString(24);
@@ -218,6 +218,8 @@ export async function oidcLogin(cfg: NonNullable<Login["oidc"]>) {
     code_challenge_method: "S256",
     state,
   });
+  // Who signs in, as the app asked them (a phone number): the IdP starts there.
+  if (opts.loginHint) q.set("login_hint", opts.loginHint);
   location.assign(`${d.authorization_endpoint}?${q}`);
 }
 

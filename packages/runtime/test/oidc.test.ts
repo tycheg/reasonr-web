@@ -61,6 +61,13 @@ describe("OIDC sign-in", () => {
     expect(saved.back).toBe("/ui/Admin/AdminOrders");
   });
 
+  it("an app that asked who signs in passes it as login_hint: a phone number", async () => {
+    let target = "";
+    vi.stubGlobal("location", { ...window.location, origin: location.origin, pathname: "/ui/Rider/", search: "", assign: (u: string) => (target = u) });
+    await oidcLogin(cfg, { loginHint: "+15125550140" });
+    expect(new URL(target).searchParams.get("login_hint")).toBe("+15125550140");
+  });
+
   it("the return from the IdP: exchanging the code with code_verifier, me is the token's sub", async () => {
     sessionStorage.setItem("reasonr.oidc", JSON.stringify({ verifier: "v".repeat(64), state: "st1", back: "/ui/Admin/AdminOrders" }));
     history.replaceState(null, "", "/ui/?code=c1&state=st1");

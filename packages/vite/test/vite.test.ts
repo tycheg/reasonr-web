@@ -42,7 +42,7 @@ describe("@tycheg/reasonr-vite", () => {
   it("an app's own catalog: a loader per app, its implementations and shell, the manifest", () => {
     const root = project();
     mkdirSync(join(root, "catalogs", "theya"), { recursive: true });
-    for (const f of ["Card.tsx", "Form.tsx", "Form.test.tsx", "shell.tsx", "cn.ts"]) writeFileSync(join(root, "catalogs", "theya", f), "");
+    for (const f of ["Card.tsx", "Form.tsx", "Form.test.tsx", "shell.tsx", "signin.tsx", "cn.ts"]) writeFileSync(join(root, "catalogs", "theya", f), "");
     const p = reasonr({ dir: "primitives", apps: { Rider: "catalogs/theya", Business: "catalogs/theya" } }) as unknown as Hooks;
     p.configResolved({ root });
     const loaders = p.load("\0virtual:reasonr/catalogs")!;
@@ -51,7 +51,8 @@ describe("@tycheg/reasonr-vite", () => {
     const cat = p.load("\0virtual:reasonr/catalog/0")!;
     expect(cat).toContain(JSON.stringify(join(root, "catalogs", "theya", "Card.tsx")));
     expect(cat).toContain(`import Shell from ${JSON.stringify(join(root, "catalogs", "theya", "shell.tsx"))}`);
-    expect(cat).toContain(`primitives: { "Card": p0, "Form": p1 }, Shell`);
+    expect(cat).toContain(`import SignIn from ${JSON.stringify(join(root, "catalogs", "theya", "signin.tsx"))}`);
+    expect(cat).toContain(`primitives: { "Card": p0, "Form": p1 }, Shell, SignIn`);
     expect(cat).not.toContain("test");
     let source = "";
     p.generateBundle.call({ emitFile: (f) => (source = f.source) });

@@ -7,12 +7,13 @@
 // primitives page on values of the model types.
 import { StrictMode, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
-import { App, type Registry, type ShellProps } from "@tycheg/reasonr-runtime";
+import { App, type Registry, type ShellProps, type SignInProps } from "@tycheg/reasonr-runtime";
 import catalogs from "virtual:reasonr/catalogs";
 
 interface Catalog {
   primitives: Registry;
   Shell?: ComponentType<ShellProps>;
+  SignIn?: ComponentType<SignInProps>;
 }
 
 /** The standard catalog with the platform's own implementations over it. */
@@ -33,7 +34,7 @@ if (import.meta.env.DEV && location.pathname.startsWith("/ui/_primitives")) {
   void load().then((cat) =>
     root.render(
       <StrictMode>
-        <App primitives={cat.primitives} shell={cat.Shell} />
+        <App primitives={cat.primitives} shell={cat.Shell} signIn={cat.SignIn} />
       </StrictMode>,
     ),
   );

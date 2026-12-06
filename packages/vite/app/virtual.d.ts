@@ -19,6 +19,7 @@ declare module "virtual:reasonr/catalogs" {
       default: {
         primitives: import("@tycheg/reasonr-runtime").Registry;
         Shell?: import("react").ComponentType<import("@tycheg/reasonr-runtime").ShellProps>;
+        SignIn?: import("react").ComponentType<import("@tycheg/reasonr-runtime").SignInProps>;
       };
     }>
   >;

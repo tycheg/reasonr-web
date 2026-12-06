@@ -19,6 +19,17 @@ export interface AppProps {
   base?: string;
   /** The shell: the header, the menu, the content; a simple one by default. */
   shell?: ComponentType<ShellProps>;
+  /** The sign-in screen by the IdP; a button by default. */
+  signIn?: ComponentType<SignInProps>;
+}
+
+/**
+ * SignInProps are what an app's own sign-in screen gets: the app and the
+ * sign-in by the IdP, with a hint of who signs in (a phone number).
+ */
+export interface SignInProps {
+  app: string;
+  signIn(loginHint?: string): void;
 }
 
 export interface ShellProps {
@@ -66,7 +77,7 @@ function routeURL(r: Route): string {
   return `/ui/${encodeURIComponent(r.app)}/${encodeURIComponent(r.screen)}${qs ? "?" + qs : ""}`;
 }
 
-export function App({ primitives, base = "", shell }: AppProps) {
+export function App({ primitives, base = "", shell, signIn: SignIn }: AppProps) {
   const [session, setSession] = useState<Session | null>(() => {
     takeSession();
     return loadSession();
@@ -162,6 +173,7 @@ export function App({ primitives, base = "", shell }: AppProps) {
   if (!session) {
     if (!login) return <p>…</p>;
     if (login.test) return <TestLogin onLogin={(s) => (saveSession(s), setSession(s))} />;
+    if (login.oidc && SignIn) return <SignIn app={route.app} signIn={(hint) => void oidcLogin(login.oidc!, { loginHint: hint })} />;
     if (login.oidc) return <button onClick={() => void oidcLogin(login.oidc!)}>Sign in</button>;
     return <p>Sign-in is not configured: ingress.ui.auth.oidc</p>;
   }
