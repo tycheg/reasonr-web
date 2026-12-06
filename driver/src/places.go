@@ -335,7 +335,10 @@ func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.S
 			}
 		}
 	}
-	bctx, err := d.r.browser.NewContext(playwright.BrowserNewContextOptions{BaseURL: playwright.String(d.r.URL)})
+	// Reduced motion: dialogs open without an animation, so a click lands
+	// on the button and not where it was in the first frame.
+	bctx, err := d.r.browser.NewContext(playwright.BrowserNewContextOptions{BaseURL: playwright.String(d.r.URL),
+		ReducedMotion: playwright.ReducedMotionReduce})
 	if err != nil {
 		return nil, "", err
 	}

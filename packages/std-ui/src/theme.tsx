@@ -71,6 +71,9 @@ export function UiProvider({ brand, children }: { brand?: Brand; children: React
   const [mode, setModeState] = useState<Mode>(savedMode);
   const [sysDark, setSysDark] = useState(systemDark);
   const wide = useMedia("(min-width: 992px)");
+  // Who asked the system for less motion gets none: dialogs open at once
+  // (the web test driver asks so, and clicks land where the button is).
+  const still = useMedia("(prefers-reduced-motion: reduce)");
   const { lang } = useLang();
   useEffect(() => {
     if (typeof matchMedia !== "function") return;
@@ -95,8 +98,8 @@ export function UiProvider({ brand, children }: { brand?: Brand; children: React
   const theme = useMemo(() => ({
     algorithm: [dark ? antTheme.darkAlgorithm : antTheme.defaultAlgorithm, ...(wide ? [antTheme.compactAlgorithm] : [])],
     cssVar: {},
-    token: { colorPrimary: primary, borderRadius: 8, fontFamily: "Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif" },
-  }), [dark, wide, primary]);
+    token: { colorPrimary: primary, borderRadius: 8, fontFamily: "Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif", motion: !still },
+  }), [dark, wide, primary, still]);
   return (
     <ThemeContext.Provider value={state}>
       <ConfigProvider
