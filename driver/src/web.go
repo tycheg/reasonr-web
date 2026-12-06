@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -207,7 +208,18 @@ func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.Metho
 		return nil, err
 	}
 	cands := d.candidates(s, command)
+	// A picker's search is the data of an input, not a screen: when no
+	// place of the caller reaches it (an input on a record's screen the
+	// step does not name, a desk the caller does not see), the step runs
+	// through the API, as a given step does; so does a query no app shows
+	// to anyone (the API's alone).
+	viaAPI := func() (*reasonr.Step, error) {
+		return d.h.Query(ctx, reasonr.QueryCall{Type: ti.Ref, Query: mi.Ref, Args: args, Arena: a, Caller: caller})
+	}
 	if len(cands) == 0 {
+		if !command && (d.picked(s) || !d.shown(s)) {
+			return viaAPI()
+		}
 		return d.unavailable(fmt.Sprintf("no place %s.%s for %s", ti.Name, mi.Name, s.who)), nil
 	}
 	d.places = max(d.places, len(cands))
@@ -223,6 +235,9 @@ func (d *Driver) ui(ctx context.Context, ti *reasonr.TypeInfo, mi *reasonr.Metho
 			return st, nil
 		}
 		hidden = append(hidden, c.place.Name+": "+why)
+	}
+	if !command && !slices.ContainsFunc(cands, func(c cand) bool { return c.search == nil }) {
+		return viaAPI()
 	}
 	return d.unavailable(strings.Join(hidden, "; ")), nil
 }

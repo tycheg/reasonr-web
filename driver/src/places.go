@@ -119,10 +119,10 @@ func (d *Driver) candidates(s *step, command bool) []cand {
 	return out
 }
 
-// searches are the inputs of the apps' forms whose primitive runs the
-// step's query as a parameter (an EntityPicker's search): a form's input
-// passes the form's values to it. They are places of the step, though not
-// of the coverage: the form they serve is.
+// searches are the inputs of the apps' forms and filters whose primitive
+// runs the step's query as a parameter (an EntityPicker's search): a form's
+// input passes the form's values to it. They are places of the step, though
+// not of the coverage: the form or the list they serve is.
 func (d *Driver) searches(s *step, apps []reasonr.UIApp) []cand {
 	var out []cand
 	for i := range apps {
@@ -141,7 +141,7 @@ func (d *Driver) searches(s *step, apps []reasonr.UIApp) []cand {
 				for i := range ns {
 					n := &ns[i]
 					f := form
-					if n.Bind != nil && n.Bind.Command {
+					if n.Bind != nil {
 						f = placeName(a, sc.Name, n.ID)
 					}
 					if f != "" && n.Kind == "field" && n.Input {
@@ -161,6 +161,53 @@ func (d *Driver) searches(s *step, apps []reasonr.UIApp) []cand {
 		}
 	}
 	return out
+}
+
+// picked reports whether the step's query is a picker's search of an input
+// in any app, whoever enters it.
+func (d *Driver) picked(s *step) bool {
+	for i := range d.r.UI.Apps {
+		a := &d.r.UI.Apps[i]
+		for _, name := range a.Screens {
+			sc := d.r.UI.Screen(name)
+			if sc == nil {
+				continue
+			}
+			var found bool
+			var walk func(ns []reasonr.UINode)
+			walk = func(ns []reasonr.UINode) {
+				for i := range ns {
+					n := &ns[i]
+					if n.Kind == "field" && n.Input {
+						for _, pv := range n.Params {
+							if q := pv.Query; q != nil && q.Type == s.ti.Name && q.Method == s.mi.Name {
+								found = true
+							}
+						}
+					}
+					walk(n.Children)
+				}
+			}
+			walk(sc.Nodes)
+			if found {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// shown reports whether a place of any app, whoever enters it, runs the
+// step's method.
+func (d *Driver) shown(s *step) bool {
+	for i := range d.r.UI.Apps {
+		for _, p := range d.r.UI.Apps[i].Places {
+			if p.Type == s.ti.Name && p.Method == s.mi.Name {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // placeName is the name of the place of a screen's node in an app, or "".
@@ -315,9 +362,12 @@ func (d *Driver) at(ctx context.Context, s *step, c cand, last bool) (*reasonr.S
 	path := "/ui/" + url.PathEscape(c.app.Name) + "/" + url.PathEscape(c.screen.Name) + "?" + q.Encode()
 	var st *reasonr.Step
 	var why string
-	if c.place.Command {
+	switch {
+	case c.place.Command:
 		st, why, err = d.command(ctx, page, s, c, path)
-	} else {
+	case c.search != nil:
+		st, why, err = d.searched(page, s, c, path)
+	default:
 		st, why, err = d.query(page, s, c, path)
 	}
 	mu.Lock()
@@ -605,9 +655,6 @@ func targetShown(resp playwright.Response, s *step, c cand) (string, error) {
 }
 
 func (d *Driver) query(page playwright.Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
-	if c.search != nil {
-		return d.searched(page, s, c, path)
-	}
 	dataPath := "/app/" + c.app.Name + "/" + c.screen.Name
 	resp, err := page.ExpectResponse(func(r playwright.Response) bool {
 		return r.Request().Method() == "GET" && urlPath(r.URL()) == dataPath
@@ -691,17 +738,34 @@ func (d *Driver) searched(page playwright.Page, s *step, c cand, path string) (*
 	if err != nil {
 		return nil, "the screen did not open: " + err.Error(), nil
 	}
+	// A form in a sheet opens by its button first.
+	input := page.Locator(sel(c.search.input)).First()
+	open := page.Locator(sel("open:" + c.search.form)).First()
+	if err := page.Locator(sel(c.search.input) + ", " + sel("open:"+c.search.form)).First().WaitFor(
+		playwright.LocatorWaitForOptions{Timeout: playwright.Float(3000)}); err != nil {
+		return nil, "the place is hidden", nil
+	}
+	if visible, _ := input.IsVisible(); !visible && count(open) > 0 {
+		if err := open.Click(); err != nil {
+			return nil, "", err
+		}
+	}
 	inputs := map[string]json.RawMessage{}
 	asked := map[string]json.RawMessage{}
+	typed := ""
 	for _, a := range c.node.Bind.Args {
 		v, ok := s.args[a.Name]
 		if !ok || string(v) == "null" {
 			continue
 		}
-		if a.From != reasonr.UIFromForm {
-			return nil, "the search's " + a.Name + " is not a form input", nil
+		switch a.From {
+		case reasonr.UIFromForm:
+			inputs[a.Field] = v
+		case reasonr.UIFromProvided: // the text the user types into the picker
+			typed = unquote(v)
+		default:
+			return nil, "the search's " + a.Name + " is not an input", nil
 		}
-		inputs[a.Field] = v
 		asked[a.Name] = v
 	}
 	if err := d.setInputs(page, c.search.form, inputs); err != nil {
@@ -710,7 +774,15 @@ func (d *Driver) searched(page playwright.Page, s *step, c cand, path string) (*
 	suffix := dataPath + "/" + strconv.Itoa(c.node.ID)
 	resp, err := page.ExpectResponse(func(r playwright.Response) bool {
 		return r.Request().Method() == "GET" && urlPath(r.URL()) == suffix && searchArgs(r.URL(), c.search.param, asked)
-	}, func() error { return page.Locator(sel(c.search.input)).First().Click() })
+	}, func() error {
+		if err := input.Click(); err != nil {
+			return err
+		}
+		if typed == "" {
+			return nil
+		}
+		return input.Locator("input").First().Fill(typed)
+	})
 	if err != nil {
 		return nil, "the search: " + err.Error(), nil
 	}
