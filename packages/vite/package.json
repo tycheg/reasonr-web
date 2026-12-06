@@ -22,6 +22,10 @@
       "types": "./src/index.d.ts",
       "default": "./src/index.js"
     },
+    "./testing": {
+      "types": "./src/testing.d.ts",
+      "default": "./src/testing.js"
+    },
     "./tsconfig.json": "./tsconfig.json",
     "./package.json": "./package.json"
   },

@@ -1,27 +1,14 @@
 // The Vite and Vitest configuration of the reasonr-ui command: each platform
 // UI build has only its own implementation directory (RFC §33). The page and
 // the runtime entry point are in app/ of this package.
-import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { join, relative, resolve } from "node:path";
+import { join, relative } from "node:path";
 import react from "@vitejs/plugin-react";
+import { appCatalogs } from "./apps.js";
 import reasonr from "./index.js";
 
-/**
- * The apps with a catalog of their own in the UI build ui: "reasonr": {
- * "apps": { "<App>": "<directory>" } } of its package.json, the directories
- * absolute.
- */
-export function appCatalogs(ui) {
-  let pkg;
-  try {
-    pkg = JSON.parse(readFileSync(join(ui, "package.json"), "utf8"));
-  } catch {
-    return {};
-  }
-  return Object.fromEntries(Object.entries(pkg.reasonr?.apps ?? {}).map(([app, dir]) => [app, resolve(ui, String(dir))]));
-}
+export { appCatalogs };
 
 /**
  * Tailwind CSS v4 for the build when the UI build depends on
@@ -79,6 +66,9 @@ export function vitestConfig({ ui, primitives }) {
       environment: "jsdom",
       include: dirs.map((d) => `${relative(ui, d) || "."}/**/*.test.tsx`),
       setupFiles: [`${app}/setup.ts`],
+      // The test helpers (@tycheg/reasonr-vite/testing) import the runtime's
+      // TypeScript sources: Vite transforms them, Node would not.
+      server: { deps: { inline: [/@tycheg\/reasonr-/] } },
     },
   };
 }

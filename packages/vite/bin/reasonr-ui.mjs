@@ -7,10 +7,13 @@
 //       Vite: the apps on their own primitives with hot reload, the API is
 //       proxied to the engine (http://localhost:8080 by default, reasonrd dev);
 //       /ui/_primitives is the primitives page on values of the model types.
-//   reasonr-ui test [--watch]    implementation tests (Vitest, jsdom)
+//   reasonr-ui test [--watch]    implementation tests (Vitest, jsdom); every
+//       implementation (<Primitive>.tsx of primitives/ and of the apps'
+//       catalogs) has its <Primitive>.test.tsx
 //   reasonr-ui build             a build into dist/ with the manifest reasonr-ui.json
 //   reasonr-ui types --model module   the implementation interfaces: primitives/reasonr-ui.ts
-//   reasonr-ui typecheck         checking the implementations against the interfaces (tsc)
+//   reasonr-ui typecheck         checking the implementations against the interfaces (tsc):
+//       each takes the generated props of its primitive, not any
 //
 // From PATH: npm install -g @tycheg/reasonr-vite (or make install here).
 //
@@ -168,10 +171,15 @@ switch (cmd) {
   case "test": {
     const { startVitest } = await import("vitest/node");
     const { vitestConfig } = await import("../src/config.js");
+    const { untested } = await import("../src/checks.js");
+    const missing = untested(ui, primitives);
     const vitest = await startVitest("test", [], { watch: flags.watch, config: false, root: ui }, vitestConfig(opts));
+    if (missing.length) {
+      console.error(`reasonr-ui: implementations without tests (<Primitive>.test.tsx next to each):\n${missing.map((m) => "  " + m).join("\n")}`);
+    }
     if (!flags.watch) {
       await vitest?.close();
-      process.exit(process.exitCode ?? (vitest ? 0 : 1));
+      process.exit(process.exitCode || (vitest && !missing.length ? 0 : 1));
     }
     break;
   }
@@ -192,7 +200,18 @@ switch (cmd) {
     const bin = JSON.parse(readFileSync(ts, "utf8")).bin;
     const tsc = join(dirname(ts), typeof bin === "string" ? bin : bin.tsc);
     const r = spawnSync(process.execPath, [tsc, "-p", resolve(ui, "tsconfig.json"), "--noEmit"], { stdio: "inherit" });
-    process.exit(r.status ?? 2);
+    if (r.status !== 0) process.exit(r.status ?? 2);
+    // Each implementation takes its primitive's generated props.
+    const { writeCheckConfig, writeTypeChecks } = await import("../src/checks.js");
+    const out = join(ui, "node_modules", ".reasonr-ui", "typecheck");
+    const files = writeTypeChecks(ui, primitives, out);
+    if (files.length === 0) {
+      console.error(`reasonr-ui: no ${relative(ui, join(primitives, "reasonr-ui.ts"))}: the implementations are not checked against the primitives (reasonr-ui types)`);
+      process.exit(0);
+    }
+    const cfg = writeCheckConfig(ui, out, files, fileURLToPath(new URL("../app/virtual.d.ts", import.meta.url)));
+    const c = spawnSync(process.execPath, [tsc, "-p", cfg, "--noEmit"], { stdio: "inherit" });
+    process.exit(c.status ?? 2);
     break;
   }
   default:

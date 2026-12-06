@@ -1,5 +1,6 @@
-// Implementation tests (reasonr-ui test) run in jsdom: matchMedia is missing
-// there, and Ant Design needs it.
+// Implementation tests (reasonr-ui test) run in jsdom: matchMedia and
+// ResizeObserver are missing there, and design systems need them (Ant
+// Design, lists that measure their text).
 Object.defineProperty(window, "matchMedia", {
   writable: true,
   value: (query: string) => ({
@@ -7,3 +8,9 @@ Object.defineProperty(window, "matchMedia", {
     addListener: () => {}, removeListener: () => {}, addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => false,
   }),
 });
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver;

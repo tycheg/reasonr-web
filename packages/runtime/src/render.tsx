@@ -55,6 +55,21 @@ export interface Sorting {
   set(order: string | undefined): void;
 }
 
+/** Why a query gave no data: a business error by its name, with its text. */
+export interface QueryError extends BusinessError {
+  text: string;
+}
+
+/**
+ * The query's filter by an enumeration (plan 0026): totals shown as tabs
+ * filter by the input argument of that type, if the query has one.
+ */
+export interface EnumFilter {
+  has(type: string): boolean;
+  get(type: string): Value | undefined;
+  set(type: string, value: Value | undefined): boolean;
+}
+
 /** The attributes of an element label (data-rr). */
 export type Attrs = Record<string, string>;
 
@@ -521,7 +536,7 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   // The filter by an enumeration, for totals shown as tabs (plan 0026): the
   // input argument of that type.
   const inputOf = (type: string) => (n.bind?.args ?? []).find((a) => a.input && (a.type === type || a.type === type + "?"));
-  const filter = {
+  const filter: EnumFilter = {
     has: (type: string) => !!inputOf(type),
     get: (type: string) => {
       const a = inputOf(type);
@@ -549,7 +564,7 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
           n={n}
           s={inner}
           extra={{ data, loading, hasMore: !!next, loadMore: () => next && void refetch(next, true), filter, paging, sorting,
-            errors: errors?.map((e) => ({ ...e, text: message(env, e, t) })) }}
+            errors: errors?.map((e): QueryError => ({ ...e, text: message(env, e, t) })) }}
         />
       </div>
     </EnvContext.Provider>

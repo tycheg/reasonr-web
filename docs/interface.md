@@ -46,4 +46,9 @@ reasonr-ui dev --model ../../model/src        # Vite with hot reload; the API is
 reasonr-ui test && reasonr-ui typecheck && reasonr-ui build    # dist/ with the manifest reasonr-ui.json
 ```
 
+A UI engineer hands an implementation to product engineers tested and typed:
+
+- **Tests.** Each `<Primitive>.tsx` of `primitives/` and of an app's catalog has its `<Primitive>.test.tsx`; `reasonr-ui test` fails and names the implementations without one. `@tycheg/reasonr-vite/testing` gives what the runtime would pass: `testRR()` (labels for UI tests), `testCommand()` (a command's props with `submit` a mock), `testItems()` (children and parts), and `renderOnScreen(ui, testScreen({ screens, types }))` for an implementation that uses `useScreen` — the app's screens, the captions of values, navigation recorded in `env.navigated`.
+- **Types.** An implementation takes the props of its primitive from `primitives/reasonr-ui.ts` (`RideMapProps`, `CardProps<V>`). `reasonr-ui typecheck` checks every implementation against `PrimitiveProps` of that file: props it requires that the runtime does not pass, and props typed as `any` or a record of anything, are errors. A primitive bound to the model's type (`binds(Booking.Trip)`) gets that type (`data?: Trip`); a generic one (`Card<V value>`) a type variable.
+
 `reasonrd check` warns about primitives of web apps that no implementation covers (C0016). An example is the pilot platform's `ui/web`.
