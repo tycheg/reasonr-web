@@ -24,7 +24,6 @@ type Engine struct {
 	place     string
 	navigate  string
 	artifacts string
-	coverage  bool
 	headed    bool
 	timeout   time.Duration
 	runners   []*Runner
@@ -38,7 +37,6 @@ func (e *Engine) Flags(fl *flag.FlagSet) {
 	fl.StringVar(&e.place, "place", "", "--driver web: steps go only through this place, for example Admin.AdminOrder:Order.Cancel")
 	fl.StringVar(&e.navigate, "navigate", "url", "--driver web: reach a screen by address (url) or from the menu (path)")
 	fl.StringVar(&e.artifacts, "artifacts", "", "--driver web: the directory of failure screenshots")
-	fl.BoolVar(&e.coverage, "coverage", false, "--driver web: print the places no step went through")
 	fl.BoolVar(&e.headed, "headed", false, "--driver web: show the browser window")
 	fl.DurationVar(&e.timeout, "timeout", 10*time.Second, "--driver web: waiting for a page element")
 }
@@ -53,11 +51,8 @@ func (e *Engine) Model(ctx context.Context, m *reasonr.Model, model, url string,
 		return kind.TestRuns{}, err
 	}
 	e.runners = append(e.runners, r)
-	runs := kind.TestRuns{New: r.NewRunDriver, Runs: r.Runs}
-	if e.coverage {
-		runs.Uncovered = r.Uncovered
-	}
-	return runs, nil
+	// The places no step went through: reasonrd test --coverage ui reports them.
+	return kind.TestRuns{New: r.NewRunDriver, Runs: r.Runs, Uncovered: r.Uncovered}, nil
 }
 
 func (e *Engine) Close() {

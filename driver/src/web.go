@@ -113,7 +113,7 @@ func (r *Runner) NewRunDriver(ctx context.Context, run int) (reasonr.Driver, fun
 // step in the first run (port.TestRuns.Runs).
 func (r *Runner) Runs(d reasonr.Driver) int { return max(1, d.(*Driver).places) }
 
-// Uncovered gives the app places no step went through (--coverage).
+// Uncovered gives the app places no step went through (--coverage ui).
 func (r *Runner) Uncovered() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
