@@ -625,15 +625,17 @@ type screenData struct {
 		Errors  []json.RawMessage `json:"errors"`
 		Hidden  bool              `json:"hidden"`
 		Pending bool              `json:"pending"`
+		Target  json.RawMessage   `json:"target"`
 	} `json:"nodes"`
 }
 
 // targetShown checks a place whose target is a field of the screen data
-// (a card's action): the data shows the step's target, or the place acts on
-// another record and does not fit the step.
+// (a card's action) or the app computes it (the one surge policy): the
+// screen shows the step's target, or the place acts on another record and
+// does not fit the step.
 func targetShown(resp playwright.Response, s *step, c cand) (string, error) {
 	t := c.node.Bind.Target
-	if t == nil || t.From != reasonr.UIFromData || s.target == nil {
+	if t == nil || t.From != reasonr.UIFromData && t.From != reasonr.UIFromExpr || s.target == nil {
 		return "", nil
 	}
 	body, err := resp.Body()
@@ -643,6 +645,15 @@ func targetShown(resp playwright.Response, s *step, c cand) (string, error) {
 	var sd screenData
 	if err := json.Unmarshal(body, &sd); err != nil {
 		return "", fmt.Errorf("screen data: %w", err)
+	}
+	if t.From == reasonr.UIFromExpr {
+		// The record the app computes for the place (the one surge policy):
+		// a step on another one does not run there.
+		ns, ok := sd.Nodes[strconv.Itoa(c.node.ID)]
+		if ok && len(ns.Target) > 0 && unquote(ns.Target) != unquote(s.target) {
+			return "the place acts on " + unquote(ns.Target) + ", not " + unquote(s.target), nil
+		}
+		return "", nil
 	}
 	var rec map[string]json.RawMessage
 	if ns, ok := sd.Nodes[strconv.Itoa(t.Node)]; ok && len(ns.Data) > 0 {
