@@ -149,7 +149,7 @@ switch (cmd) {
   case "dev": {
     const { createServer } = await import("vite");
     const { viteConfig } = await import("../src/config.js");
-    const cfg = viteConfig(opts);
+    const cfg = await viteConfig(opts);
     if (flags.port) cfg.server.port = Number(flags.port);
     const server = await createServer(cfg);
     await server.listen();
@@ -162,7 +162,7 @@ switch (cmd) {
   case "build": {
     const { build } = await import("vite");
     const { viteConfig } = await import("../src/config.js");
-    await build({ ...viteConfig(opts), mode: "production" });
+    await build({ ...(await viteConfig(opts)), mode: "production" });
     break;
   }
   case "test": {

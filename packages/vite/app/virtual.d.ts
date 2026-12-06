@@ -10,3 +10,17 @@ declare module "virtual:reasonr/ui-program" {
   const program: import("./Primitives").UIProgram | null;
   export default program;
 }
+
+declare module "virtual:reasonr/catalogs" {
+  /** The apps with a catalog of their own: app → the loader of its catalog. */
+  const catalogs: Record<
+    string,
+    () => Promise<{
+      default: {
+        primitives: import("@tycheg/reasonr-runtime").Registry;
+        Shell?: import("react").ComponentType<import("@tycheg/reasonr-runtime").ShellProps>;
+      };
+    }>
+  >;
+  export default catalogs;
+}

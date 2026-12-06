@@ -39,6 +39,35 @@ describe("@tycheg/reasonr-vite", () => {
     expect(code).not.toContain("test");
   });
 
+  it("an app's own catalog: a loader per app, its implementations and shell, the manifest", () => {
+    const root = project();
+    mkdirSync(join(root, "catalogs", "theya"), { recursive: true });
+    for (const f of ["Card.tsx", "Form.tsx", "Form.test.tsx", "shell.tsx", "cn.ts"]) writeFileSync(join(root, "catalogs", "theya", f), "");
+    const p = reasonr({ dir: "primitives", apps: { Rider: "catalogs/theya", Business: "catalogs/theya" } }) as unknown as Hooks;
+    p.configResolved({ root });
+    const loaders = p.load("\0virtual:reasonr/catalogs")!;
+    expect(loaders).toContain(`"Business": () => import("virtual:reasonr/catalog/0")`);
+    expect(loaders).toContain(`"Rider": () => import("virtual:reasonr/catalog/0")`);
+    const cat = p.load("\0virtual:reasonr/catalog/0")!;
+    expect(cat).toContain(JSON.stringify(join(root, "catalogs", "theya", "Card.tsx")));
+    expect(cat).toContain(`import Shell from ${JSON.stringify(join(root, "catalogs", "theya", "shell.tsx"))}`);
+    expect(cat).toContain(`primitives: { "Card": p0, "Form": p1 }, Shell`);
+    expect(cat).not.toContain("test");
+    let source = "";
+    p.generateBundle.call({ emitFile: (f) => (source = f.source) });
+    expect((JSON.parse(source) as BuildManifest).apps).toEqual({ Business: { primitives: ["Card", "Form"] }, Rider: { primitives: ["Card", "Form"] } });
+  });
+
+  it("without own catalogs the manifest has no apps and every app loads the standard one", () => {
+    const root = project();
+    const p = reasonr({ dir: "primitives" }) as unknown as Hooks;
+    p.configResolved({ root });
+    expect(p.load("\0virtual:reasonr/catalogs")).toBe("export default {  };\n");
+    let source = "";
+    p.generateBundle.call({ emitFile: (f) => (source = f.source) });
+    expect((JSON.parse(source) as BuildManifest).apps).toBeUndefined();
+  });
+
   it("the interface program without a model is null", () => {
     const p = reasonr({}) as unknown as Hooks;
     expect(p.load("\0virtual:reasonr/ui-program")).toBe("export default null;\n");

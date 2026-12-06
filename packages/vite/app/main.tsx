@@ -1,24 +1,40 @@
 // The web runtime of a platform UI build (reasonr-ui dev and build): the
 // primitive registry is the standard catalog with the platform's own
-// implementations over it. The automatic UI draws a primitive without an
-// implementation. In reasonr-ui dev /ui/_primitives is the primitives page on
-// values of the model types.
-import { StrictMode } from "react";
+// implementations over it, or, for an app with a catalog of its own, that
+// catalog alone. The catalog is loaded for the app of the address, so an
+// app gets only its catalog's styles. The automatic UI draws a primitive
+// without an implementation. In reasonr-ui dev /ui/_primitives is the
+// primitives page on values of the model types.
+import { StrictMode, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
-import { App } from "@tycheg/reasonr-runtime";
-import { primitives as std, Shell } from "@tycheg/reasonr-std-ui";
-import own from "virtual:reasonr/primitives";
+import { App, type Registry, type ShellProps } from "@tycheg/reasonr-runtime";
+import catalogs from "virtual:reasonr/catalogs";
 
-const registry = { ...std, ...own };
+interface Catalog {
+  primitives: Registry;
+  Shell?: ComponentType<ShellProps>;
+}
+
+/** The standard catalog with the platform's own implementations over it. */
+const standard = (): Promise<Catalog> =>
+  Promise.all([import("@tycheg/reasonr-std-ui"), import("virtual:reasonr/primitives")]).then(([std, own]) => ({
+    primitives: { ...std.primitives, ...own.default },
+    Shell: std.Shell,
+  }));
+
 const root = createRoot(document.getElementById("root")!);
 if (import.meta.env.DEV && location.pathname.startsWith("/ui/_primitives")) {
-  void Promise.all([import("./Primitives"), import("virtual:reasonr/ui-program")]).then(([{ Primitives }, program]) =>
-    root.render(<Primitives program={program.default} registry={registry} own={own} />),
+  void Promise.all([standard(), import("virtual:reasonr/primitives"), import("./Primitives"), import("virtual:reasonr/ui-program")]).then(
+    ([cat, own, { Primitives }, program]) => root.render(<Primitives program={program.default} registry={cat.primitives} own={own.default} />),
   );
 } else {
-  root.render(
-    <StrictMode>
-      <App primitives={registry} shell={Shell} />
-    </StrictMode>,
+  const app = decodeURIComponent(location.pathname.replace(/^\/ui\/?/, "").split("/")[0] ?? "");
+  const load = catalogs[app] ? () => catalogs[app]().then((m) => m.default) : standard;
+  void load().then((cat) =>
+    root.render(
+      <StrictMode>
+        <App primitives={cat.primitives} shell={cat.Shell} />
+      </StrictMode>,
+    ),
   );
 }

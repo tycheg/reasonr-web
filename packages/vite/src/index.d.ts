@@ -9,6 +9,12 @@ export interface Options {
   model?: string;
   /** The compiler command; reasonr from PATH by default. */
   reasonr?: string;
+  /**
+   * The apps with a catalog of their own: app → directory (absolute or
+   * relative to the project root) of its <Primitive>.tsx implementations and
+   * its shell.tsx; such an app draws only them.
+   */
+  apps?: Record<string, string>;
 }
 
 /**
@@ -19,6 +25,8 @@ export interface Options {
 export interface BuildManifest {
   std: boolean;
   primitives: string[];
+  /** The apps with a catalog of their own and its primitives: the only ones they draw. */
+  apps?: Record<string, { primitives: string[] }>;
 }
 
 /** The implementation names of the directory dir (without .tsx), in alphabetical order. */
