@@ -93,6 +93,8 @@ export interface ScreenEnv {
   navigate(screen: string, params: Record<string, Value>): void;
   back(): void;
   reload(after?: string): void;
+  /** The unit of work position the screen's data was read at: list and search rereads see at least it. */
+  after?(): string | undefined;
   say(m: Msg): void;
   href(screen: string, params: Record<string, Value>): string;
 }
@@ -302,7 +304,7 @@ function structure(env: ScreenEnv, n: Node, s: Scope): Record<string, unknown> {
           const v = a.from === "provided" ? (provided[a.field ?? a.name] ?? first) : resolve(env, a, { ...s, provided });
           if (v !== undefined) args[a.name] = v;
         }
-        const r = await env.api.query(env.manifest.app, env.view.screen, n.id, args, { param: pv.name });
+        const r = await env.api.query(env.manifest.app, env.view.screen, n.id, args, { param: pv.name, after: env.after?.() });
         return r.data;
       };
     }
@@ -480,7 +482,7 @@ function QueryNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
   const refetch = async (cursor: string | null, append: boolean, values?: Record<string, Value>, num?: number) => {
     setLoading(true);
     try {
-      const r = await env.api.query(env.manifest.app, env.view.screen, n.id, args(cursor, values, num));
+      const r = await env.api.query(env.manifest.app, env.view.screen, n.id, args(cursor, values, num), { after: env.after?.() });
       if (append && page && data && r.data) {
         const prev = data as { items: Value[] };
         const next = r.data as { items: Value[]; next: string | null };

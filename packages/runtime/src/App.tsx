@@ -306,6 +306,7 @@ function ScreenPage({ env0, name, params, after: first, stale }: {
       after.current = pos;
       load();
     },
+    after: () => after.current,
   };
   return (
     <section>
