@@ -697,7 +697,10 @@ function CommandNode({ env, n, s }: { env: ScreenEnv; n: Node; s: Scope }) {
     }
   };
   const inner: Scope = { ...s, form, path: [], place: n.place, value: form.values };
-  return <Primitive env={env} n={n} s={inner} extra={{ submit, busy, errors, errorNames }} />;
+  // The form's values and setting one: a form laid out in steps (a ride
+  // request on a map) shows what is chosen and fills a field from the map.
+  const setValue = (field: string, v: Value) => form.set([field], v);
+  return <Primitive env={env} n={n} s={inner} extra={{ submit, busy, errors, errorNames, values: form.values, setValue }} />;
 }
 
 // ---------------------------------------------------------------------------
