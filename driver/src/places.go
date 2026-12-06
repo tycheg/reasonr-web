@@ -76,9 +76,11 @@ type cand struct {
 // search is a primitive's query parameter of a form's input: a place the
 // user reaches by filling the form and opening the input.
 type search struct {
-	param string // the parameter: search
-	form  string // the form's place
-	input string // the input's label: input:<form place>.<field>
+	param string         // the parameter: search
+	form  string         // the form's place
+	node  int            // the form's node: the screen data says whether it is hidden
+	on    *reasonr.UIArg // the form's target, when it is a field of a card's data
+	input string         // the input's label: input:<form place>.<field>
 }
 
 // candidates are the applicable places of a step (RFC §27.3, item 1): the
@@ -136,13 +138,13 @@ func (d *Driver) searches(s *step, apps []reasonr.UIApp) []cand {
 			if sc == nil {
 				continue
 			}
-			var walk func(ns []reasonr.UINode, form string)
-			walk = func(ns []reasonr.UINode, form string) {
+			var walk func(ns []reasonr.UINode, form string, formNode int, formOn *reasonr.UIArg)
+			walk = func(ns []reasonr.UINode, form string, formNode int, formOn *reasonr.UIArg) {
 				for i := range ns {
 					n := &ns[i]
-					f := form
+					f, fn, on := form, formNode, formOn
 					if n.Bind != nil {
-						f = placeName(a, sc.Name, n.ID)
+						f, fn, on = placeName(a, sc.Name, n.ID), n.ID, n.Bind.Target
 					}
 					if f != "" && n.Kind == "field" && n.Input {
 						for _, pv := range n.Params {
@@ -150,14 +152,14 @@ func (d *Driver) searches(s *step, apps []reasonr.UIApp) []cand {
 								node := &reasonr.UINode{ID: n.ID, Kind: n.Kind, Field: n.Field, Bind: q}
 								out = append(out, cand{app: app, screen: sc, node: node,
 									place:  reasonr.UIPlace{Name: f + "." + n.Field + ":" + pv.Name, Screen: sc.Name, Node: n.ID, Type: q.Type, Method: q.Method},
-									search: &search{param: pv.Name, form: f, input: "input:" + f + "." + n.Field}})
+									search: &search{param: pv.Name, form: f, node: fn, on: on, input: "input:" + f + "." + n.Field}})
 							}
 						}
 					}
-					walk(n.Children, f)
+					walk(n.Children, f, fn, on)
 				}
 			}
-			walk(sc.Nodes, "")
+			walk(sc.Nodes, "", 0, nil)
 		}
 	}
 	return out
@@ -743,7 +745,7 @@ func (d *Driver) query(page playwright.Page, s *step, c cand, path string) (*rea
 // is the step's result.
 func (d *Driver) searched(page playwright.Page, s *step, c cand, path string) (*reasonr.Step, string, error) {
 	dataPath := "/app/" + c.app.Name + "/" + c.screen.Name
-	_, err := page.ExpectResponse(func(r playwright.Response) bool {
+	resp, err := page.ExpectResponse(func(r playwright.Response) bool {
 		return r.Request().Method() == "GET" && urlPath(r.URL()) == dataPath
 	}, func() error { return d.open(page, c, path) })
 	if errors.Is(err, errNoScreen) {
@@ -751,6 +753,26 @@ func (d *Driver) searched(page playwright.Page, s *step, c cand, path string) (*
 	}
 	if err != nil {
 		return nil, "the screen did not open: " + err.Error(), nil
+	}
+	// A form the server hid, or one acting on a card's record the card does
+	// not have (an agent's desk for one who is not an agent), is not waited
+	// for on the page.
+	if b, err := resp.Body(); err == nil {
+		var sd screenData
+		if json.Unmarshal(b, &sd) == nil {
+			if ns, ok := sd.Nodes[strconv.Itoa(c.search.node)]; ok && ns.Hidden {
+				return nil, "the place is hidden", nil
+			}
+			if t := c.search.on; t != nil && t.From == reasonr.UIFromData {
+				var rec map[string]json.RawMessage
+				if ns, ok := sd.Nodes[strconv.Itoa(t.Node)]; ok && len(ns.Data) > 0 {
+					_ = json.Unmarshal(ns.Data, &rec)
+				}
+				if v, ok := rec[t.Field]; !ok || string(v) == "null" {
+					return nil, "the place is hidden", nil
+				}
+			}
+		}
 	}
 	// A form in a sheet opens by its button first.
 	input := page.Locator(sel(c.search.input)).First()
@@ -786,7 +808,7 @@ func (d *Driver) searched(page playwright.Page, s *step, c cand, path string) (*
 		return nil, "inputs: " + err.Error(), nil
 	}
 	suffix := dataPath + "/" + strconv.Itoa(c.node.ID)
-	resp, err := page.ExpectResponse(func(r playwright.Response) bool {
+	resp, err = page.ExpectResponse(func(r playwright.Response) bool {
 		return r.Request().Method() == "GET" && urlPath(r.URL()) == suffix && searchArgs(r.URL(), c.search.param, asked)
 	}, func() error {
 		if err := input.Click(); err != nil {
