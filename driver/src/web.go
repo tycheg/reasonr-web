@@ -191,6 +191,19 @@ func (d *Driver) Command(ctx context.Context, call reasonr.CommandCall) (*reason
 	return d.ui(ctx, ti, &ti.Methods[call.Command], true, call.Caller, call.Arena, call.ID, call.Args)
 }
 
+// Hold stops the when command after its prepare (reasonr.HoldDriver, RFC
+// §27.1, meanwhile): it goes through the API, as a given step — the race
+// is between the server's checks and its unit of work, which no page
+// changes; meanwhile's steps run as given steps, the then checks through
+// the UI.
+func (d *Driver) Hold(ctx context.Context, call reasonr.CommandCall) (reasonr.Held, error) {
+	hd, ok := d.h.(reasonr.HoldDriver)
+	if !ok {
+		return nil, fmt.Errorf("the test API cannot stop a command after its prepare")
+	}
+	return hd.Hold(ctx, call)
+}
+
 func (d *Driver) Query(ctx context.Context, call reasonr.QueryCall) (*reasonr.Step, error) {
 	ti := d.r.Schema.Type(call.Type)
 	if d.section == reasonr.Given || d.system(call.Caller) {
