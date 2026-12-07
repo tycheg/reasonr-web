@@ -30,21 +30,44 @@ const catalogId = "virtual:reasonr/catalog/"; // + the catalog's number
 
 // An implementation file is <Primitive>.tsx: the primitive name with a
 // capital letter. Tests next to it (<Primitive>.test.tsx) are not in the build.
+// A bounded context's own primitives are in its folder: <Context>/<Primitive>.tsx
+// implements <Context>.<Primitive> (Booking/RideMap.tsx is Booking.RideMap).
 const file = /^[A-Z][A-Za-z0-9]*\.tsx$/;
+const context = /^[A-Z][A-Za-z0-9]*$/;
 
-/** The implementation names of the directory dir (without .tsx), in alphabetical order. */
+/**
+ * The implementation names of the directory dir by the primitives' full
+ * names (RideMap.tsx is RideMap, Booking/RideMap.tsx is Booking.RideMap), in
+ * alphabetical order.
+ */
 export function implementations(dir) {
+  let entries;
   try {
-    return readdirSync(dir).filter((f) => file.test(f)).map((f) => f.slice(0, -4)).sort();
+    entries = readdirSync(dir, { withFileTypes: true });
   } catch {
     return []; // no own implementations
   }
+  const out = [];
+  for (const e of entries) {
+    if (e.isFile() && file.test(e.name)) out.push(e.name.slice(0, -4));
+    if (e.isDirectory() && context.test(e.name)) {
+      for (const f of readdirSync(join(dir, e.name))) {
+        if (file.test(f)) out.push(`${e.name}.${f.slice(0, -4)}`);
+      }
+    }
+  }
+  return out.sort();
+}
+
+/** The file of the implementation name in dir: Booking.RideMap is Booking/RideMap.tsx. */
+export function implementationFile(dir, name) {
+  return join(dir, ...name.split(".")) + ".tsx";
 }
 
 /** The module source of a registry of the implementations in dir: name → component. */
 function registry(dir) {
   const names = implementations(dir);
-  const imports = names.map((n, i) => `import p${i} from ${JSON.stringify(join(dir, n + ".tsx"))};`);
+  const imports = names.map((n, i) => `import p${i} from ${JSON.stringify(implementationFile(dir, n))};`);
   return { imports, entries: `{ ${names.map((n, i) => `${JSON.stringify(n)}: p${i}`).join(", ")} }` };
 }
 

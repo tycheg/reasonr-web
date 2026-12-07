@@ -16,7 +16,7 @@ screen AdminOrder(orderId Order.Id)
 ```
 
 - **Apps and access.** The listed actors and roles sign in to an app; a node whose method they cannot call is not shown. `app … auto` builds the interface from the types, and `reasonr ui eject App` turns it into source to edit.
-- **Primitives.** The standard catalog (`Table`, `Card`, `Form`, `Edit`, `Confirm`, `EntityPicker`, …) is declared in `compiler/internal/std/ui.rr` and implemented here on React and Ant Design. A primitive of your own is declared in the model (`primitive`), and its implementation goes into `primitives/<Primitive>.tsx` of the platform UI build; `reasonr build --ui-types` (`reasonr-ui types`) gives the prop types. The `reasonr-ui` command builds the UI, tests the implementations and runs a dev server with the primitives page `/ui/_primitives`. Until an implementation exists, the automatic UI draws its place.
+- **Primitives.** The standard catalog (`Table`, `Card`, `Form`, `Edit`, `Confirm`, `EntityPicker`, …) is declared in `compiler/internal/std/ui.rr` and implemented here on React and Ant Design. A primitive of your own is declared in the model (`primitive`): a shared one in `src/primitives/`, a bounded context's own in its folder (`Booking.RideMap`). Its implementation goes into a catalog of the platform UI build — a design system's implementations: `<Primitive>.tsx` for a shared one, `<Context>/<Primitive>.tsx` for a context's own; `reasonr build --ui-types` (`reasonr-ui types`) gives the prop types. The `reasonr-ui` command builds the UI, tests the implementations and runs a dev server with the primitives page `/ui/_primitives`. Until an implementation exists, the automatic UI draws its place.
 - **Server.** `reasonrd` serves the app API (`/app/…`: the manifest, screen descriptions, a screen's data in one request, the queries and commands of the app's places only) and the web runtime (`/ui/…`). The built-in bundle is already in the binary; a build of your own (the `@tycheg/reasonr-vite` plugin) is plugged in with `ingress[].ui.dir`.
 - **Sign-in.** With `--test` the runtime shows a "sign in as" form: an actor, an identifier, roles, a tenant. Otherwise sign-in goes through OIDC (the authorization code and PKCE), and `me` is the token's `sub`.
 
@@ -40,15 +40,27 @@ reasonr graph --app Taxi examples/taxi/src    # the app's screens and navigation
 
 ```bash
 npm install -g ./packages/vite                # reasonr-ui in PATH
-cd my-platform/ui/web                         # package.json with the @tycheg/reasonr-vite dependency, primitives/
-reasonr-ui types --model ../../model/src      # primitives/reasonr-ui.ts
+cd my-platform/ui/web                         # package.json with the @tycheg/reasonr-vite dependency, catalogs/
+reasonr-ui types --model ../../model/src      # types/: index.ts and a file per bounded context
 reasonr-ui dev --model ../../model/src        # Vite with hot reload; the API is proxied to reasonrd dev on :8080
 reasonr-ui test && reasonr-ui typecheck && reasonr-ui build    # dist/ with the manifest reasonr-ui.json
 ```
 
+The build's settings are in `"reasonr"` of its `package.json`:
+
+```json
+"reasonr": {
+  "default": "catalogs/antd",
+  "apps": { "Rider": "catalogs/theya" },
+  "types": "types"
+}
+```
+
+`default` is the catalog of the apps without their own (`primitives/` if not set), `apps` gives an app a catalog of its own — another design system, without the standard catalog's styles — and `types` is where `reasonr-ui types` writes the interfaces (`types/` if not set).
+
 A UI engineer hands an implementation to product engineers tested and typed:
 
-- **Tests.** Each `<Primitive>.tsx` of `primitives/` and of an app's catalog has its `<Primitive>.test.tsx`; `reasonr-ui test` fails and names the implementations without one. `@tycheg/reasonr-vite/testing` gives what the runtime would pass: `testRR()` (labels for UI tests), `testCommand()` (a command's props with `submit` a mock), `testItems()` (children and parts), and `renderOnScreen(ui, testScreen({ screens, types }))` for an implementation that uses `useScreen` — the app's screens, the captions of values, navigation recorded in `env.navigated`.
-- **Types.** An implementation takes the props of its primitive from `primitives/reasonr-ui.ts` (`RideMapProps`, `CardProps<V>`). `reasonr-ui typecheck` checks every implementation against `PrimitiveProps` of that file: props it requires that the runtime does not pass, and props typed as `any` or a record of anything, are errors. A primitive bound to the model's type (`binds(Booking.Trip)`) gets that type (`data?: Trip`); a generic one (`Card<V value>`) a type variable.
+- **Tests.** Each `<Primitive>.tsx` of a catalog, a context's folder included, has its `<Primitive>.test.tsx`; `reasonr-ui test` fails and names the implementations without one. `@tycheg/reasonr-vite/testing` gives what the runtime would pass: `testRR()` (labels for UI tests), `testCommand()` (a command's props with `submit` a mock), `testItems()` (children and parts), and `renderOnScreen(ui, testScreen({ screens, types }))` for an implementation that uses `useScreen` — the app's screens, the captions of values, navigation recorded in `env.navigated`.
+- **Types.** An implementation takes the props of its primitive from `types/`: a shared one from `types/index.ts` (`CardProps<V>`), a context's own from the context's file (`RideMapProps` of `types/Booking.ts`, where the context's types keep their short names: `Trip`, so two contexts may each have a `Card`). `reasonr-ui typecheck` checks every implementation against `PrimitiveProps` of `types/index.ts`, by full name (`"Booking.RideMap"`): props it requires that the runtime does not pass, and props typed as `any` or a record of anything, are errors. A primitive bound to the model's type (`binds(Trip)`) gets that type (`data?: Trip`); a generic one (`Card<V value>`) a type variable.
 
 `reasonrd check` warns about primitives of web apps that no implementation covers (C0016). An example is the pilot platform's `ui/web`.

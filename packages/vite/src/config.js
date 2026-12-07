@@ -5,10 +5,10 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join, relative } from "node:path";
 import react from "@vitejs/plugin-react";
-import { appCatalogs } from "./apps.js";
+import { appCatalogs, defaultCatalog, typesDir } from "./apps.js";
 import reasonr from "./index.js";
 
-export { appCatalogs };
+export { appCatalogs, defaultCatalog, typesDir };
 
 /**
  * Tailwind CSS v4 for the build when the UI build depends on
@@ -54,7 +54,7 @@ export async function viteConfig({ ui, primitives, model, engine = "http://local
   };
 }
 
-/** The Vitest configuration: the implementation tests primitives/**\/*.test.tsx in jsdom. */
+/** The Vitest configuration: the implementation tests of the catalogs (**\/*.test.tsx) in jsdom. */
 export function vitestConfig({ ui, primitives }) {
   const apps = appCatalogs(ui);
   const dirs = [primitives, ...new Set(Object.values(apps))];

@@ -29,8 +29,14 @@ export interface BuildManifest {
   apps?: Record<string, { primitives: string[] }>;
 }
 
-/** The implementation names of the directory dir (without .tsx), in alphabetical order. */
+/**
+ * The implementation names of the directory dir by the primitives' full
+ * names (RideMap.tsx is RideMap, Booking/RideMap.tsx is Booking.RideMap), in
+ * alphabetical order.
+ */
 export function implementations(dir: string): string[];
+/** The file of the implementation name in dir: Booking.RideMap is Booking/RideMap.tsx. */
+export function implementationFile(dir: string, name: string): string;
 /** The interface program of the model model: reasonr build --dump-ui. */
 export function uiProgram(model: string, reasonr?: string): unknown;
 export default function reasonr(opts?: Options): Plugin;

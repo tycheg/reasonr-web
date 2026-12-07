@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 // reasonr-ui is the UI tool of the base ReasonR engine for building a
 // platform UI (RFC §33). The build directory is the current one: it holds
-// package.json and the primitive implementations (primitives/).
+// package.json and the primitive implementations — catalogs, a design
+// system each: the default one ("reasonr": { "default": … }, primitives/ by
+// default) and the apps' own ("apps"); a bounded context's own primitives
+// are in its folder of a catalog (Booking/RideMap.tsx).
 //
 //   reasonr-ui dev [--engine url] [--model module] [--port N]
 //       Vite: the apps on their own primitives with hot reload, the API is
 //       proxied to the engine (http://localhost:8080 by default, reasonrd dev);
 //       /ui/_primitives is the primitives page on values of the model types.
 //   reasonr-ui test [--watch]    implementation tests (Vitest, jsdom); every
-//       implementation (<Primitive>.tsx of primitives/ and of the apps'
-//       catalogs) has its <Primitive>.test.tsx
+//       implementation (<Primitive>.tsx of a catalog) has its <Primitive>.test.tsx
 //   reasonr-ui build             a build into dist/ with the manifest reasonr-ui.json
-//   reasonr-ui types --model module   the implementation interfaces: primitives/reasonr-ui.ts
+//   reasonr-ui types --model module   the implementation interfaces: types/
+//       ("reasonr": { "types": … }), index.ts and a file per bounded context
 //   reasonr-ui typecheck         checking the implementations against the interfaces (tsc):
 //       each takes the generated props of its primitive, not any
 //
@@ -26,11 +29,12 @@
 // if they are missing, and runs there: the script npm run <command> (it has
 // --model) or its reasonr-ui.
 import { execFileSync, spawn, spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+import { defaultCatalog, typesDir } from "../src/apps.js";
 
 await delegate();
 
@@ -131,7 +135,7 @@ try {
       model: { type: "string" },
       engine: { type: "string" },
       port: { type: "string" },
-      primitives: { type: "string", default: "primitives" },
+      primitives: { type: "string" },
       watch: { type: "boolean", default: false },
     },
   }));
@@ -139,7 +143,8 @@ try {
   fail(`${e.message}\n${usage}`);
 }
 const ui = process.cwd();
-const primitives = resolve(ui, flags.primitives);
+const primitives = flags.primitives ? resolve(ui, flags.primitives) : defaultCatalog(ui);
+const types = typesDir(ui);
 const model = flags.model ?? process.env.REASONR_MODEL;
 const opts = { ui, primitives, model: model && resolve(model), engine: flags.engine, reasonr: process.env.REASONR };
 
@@ -185,13 +190,11 @@ switch (cmd) {
   }
   case "types": {
     if (!model) fail("types: set --model <model module> or REASONR_MODEL");
-    let out;
     try {
-      out = execFileSync(process.env.REASONR ?? "reasonr", ["build", "--ui-types", model], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+      execFileSync(process.env.REASONR ?? "reasonr", ["build", "--ui-types", "--ui-dir", types, model], { stdio: ["ignore", "inherit", "inherit"] });
     } catch (e) {
       fail(`reasonr build --ui-types: ${e.message}`);
     }
-    writeFileSync(resolve(primitives, "reasonr-ui.ts"), out);
     break;
   }
   case "typecheck": {
@@ -204,9 +207,9 @@ switch (cmd) {
     // Each implementation takes its primitive's generated props.
     const { writeCheckConfig, writeTypeChecks } = await import("../src/checks.js");
     const out = join(ui, "node_modules", ".reasonr-ui", "typecheck");
-    const files = writeTypeChecks(ui, primitives, out);
+    const files = writeTypeChecks(ui, primitives, out, types);
     if (files.length === 0) {
-      console.error(`reasonr-ui: no ${relative(ui, join(primitives, "reasonr-ui.ts"))}: the implementations are not checked against the primitives (reasonr-ui types)`);
+      console.error(`reasonr-ui: no ${relative(ui, join(types, "index.ts"))}: the implementations are not checked against the primitives (reasonr-ui types)`);
       process.exit(0);
     }
     const cfg = writeCheckConfig(ui, out, files, fileURLToPath(new URL("../app/virtual.d.ts", import.meta.url)));
