@@ -18,7 +18,13 @@ screen AdminOrder(orderId Order.Id)
 - **Apps and access.** The listed actors and roles sign in to an app; a node whose method they cannot call is not shown. `app … auto` builds the interface from the types, and `reasonr ui eject App` turns it into source to edit.
 - **Primitives.** The standard catalog (`Table`, `Card`, `Form`, `Edit`, `Confirm`, `EntityPicker`, …) is declared in `compiler/internal/std/ui.rr` and implemented here on React and Ant Design. A primitive of your own is declared in the model (`primitive`): a shared one in `src/primitives/`, a bounded context's own in its folder (`Booking.RideMap`). Its implementation goes into a catalog of the platform UI build — a design system's implementations: `<Primitive>.tsx` for a shared one, `<Context>/<Primitive>.tsx` for a context's own; `reasonr build --ui-types` (`reasonr-ui types`) gives the prop types. The `reasonr-ui` command builds the UI, tests the implementations and runs a dev server with the primitives page `/ui/_primitives`. Until an implementation exists, the automatic UI draws its place.
 - **Server.** `reasonrd` serves the app API (`/app/…`: the manifest, screen descriptions, a screen's data in one request, the queries and commands of the app's places only) and the web runtime (`/ui/…`). The built-in bundle is already in the binary; a build of your own (the `@tycheg/reasonr-vite` plugin) is plugged in with `ingress[].ui.dir`.
-- **Sign-in.** With `--test` the runtime shows a "sign in as" form: an actor, an identifier, roles, a tenant. Otherwise sign-in goes through OIDC (the authorization code and PKCE), and `me` is the token's `sub`.
+- **Sign-in.** With `--test`, in demo tenants and for those who may act as others, the runtime shows the sign-in portal of the authentication module (`@tycheg/reasonr-auth-web`, the `portal` property of `App`). At `/ui/`, or in an app without a session, a person chooses:
+  1. an app;
+  2. an actor type;
+  3. a role;
+  4. a person from the list.
+
+  The session is the one the identity provider's token would give: the identity actor (`Auth.User`) and static roles. Support acts as the person chosen (`X-Reasonr-Act-As`). Without the portal component the runtime shows a bare "sign in as" form. Otherwise sign-in goes through OIDC (the authorization code and PKCE), and `me` is the token's `sub`.
 
 ```yaml
 ingress:

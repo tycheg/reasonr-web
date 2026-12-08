@@ -68,6 +68,14 @@ export function saveActAs(app: string, a: ActAs | null) {
   if (a) remember(app, a);
 }
 
+/** dropActAs forgets whom this tab acts as, in every app. */
+function dropActAs() {
+  for (let i = sessionStorage.length - 1; i >= 0; i--) {
+    const k = sessionStorage.key(i);
+    if (k?.startsWith("reasonr.actAs.") && k !== recentKey) sessionStorage.removeItem(k);
+  }
+}
+
 /** The users acted as lately in an app, newest first: every tab sees them. */
 export function recentActAs(app: string): ActAs[] {
   try {
@@ -135,11 +143,14 @@ function handOff(s: Session): string | undefined {
 
 /**
  * takeSession takes the session a tab handed over (#…from=<key>) into this
- * tab's own, unless the tab is signed in already; stale hand-offs go.
+ * tab's own; stale hand-offs go. A browser may give the new tab a copy of
+ * the opener's sessionStorage: the session handed over wins, and without
+ * #as=… the copy's acting as someone goes too.
  */
 export function takeSession() {
   try {
-    const from = location.hash.startsWith("#") ? new URLSearchParams(location.hash.slice(1)).get("from") : null;
+    const hash = location.hash.startsWith("#") ? new URLSearchParams(location.hash.slice(1)) : null;
+    const from = hash?.get("from") ?? null;
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
       if (!k?.startsWith(handoffPrefix)) continue;
@@ -147,12 +158,25 @@ export function takeSession() {
       const fresh = !!h && Date.now() - h.at < handoffTTL;
       if (k === handoffPrefix + from) {
         localStorage.removeItem(k);
-        if (fresh && !loadSession()) saveSession(h!.session);
+        if (fresh) {
+          saveSession(h!.session);
+          if (!hash?.get("as")) dropActAs();
+        }
       } else if (!fresh) localStorage.removeItem(k);
     }
+    if (from && !hash?.get("as")) history.replaceState(history.state, "", location.pathname + location.search);
   } catch {
     /* no storage — the new tab signs in itself */
   }
+}
+
+/**
+ * openSignedIn opens an app in a new tab signed in with the session s
+ * (the sign-in portal's "in a new tab"), keeping this tab's own.
+ */
+export function openSignedIn(base: string, app: string, s: Session) {
+  const key = handOff(s);
+  window.open(`${base}/ui/${encodeURIComponent(app)}/` + (key ? "#" + new URLSearchParams({ from: key }) : ""), "_blank");
 }
 
 /**
@@ -165,13 +189,13 @@ export function openActingAs(base: string, app: string, id: string, label: strin
 }
 
 /** The test mode sign-in: an actor with an identifier, roles, the data tenant. */
-export function testSession(opts: { actor?: string; id?: string; roles?: string[]; tenant?: string }): Session {
+export function testSession(opts: { actor?: string; id?: string; roles?: string[]; tenant?: string; label?: string }): Session {
   const parts: string[] = [];
   if (opts.actor && opts.id) parts.push(`actor=${opts.actor}:${opts.id}`);
   for (const r of opts.roles ?? []) parts.push(`role=${r}`);
   let auth = "Test " + parts.join(", ");
   if (opts.tenant) auth += ` tenant=${opts.tenant}`;
-  const label = [opts.actor && opts.id ? `${opts.actor} ${opts.id.slice(0, 8)}` : "", ...(opts.roles ?? [])]
+  const label = opts.label ?? [opts.actor && opts.id ? `${opts.actor} ${opts.id.slice(0, 8)}` : "", ...(opts.roles ?? [])]
     .filter(Boolean)
     .join(", ");
   return { authorization: auth, me: opts.actor ? opts.id : undefined, label };

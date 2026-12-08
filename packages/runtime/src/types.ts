@@ -192,6 +192,10 @@ export interface CommandResult {
 export interface Login {
   test?: boolean;
   oidc?: { issuer: string; clientId: string; scopes?: string[] };
+  /** The sign-in portal is there (GET /app/_portal). */
+  portal?: boolean;
+  /** The demo tenants: the test sign-in works in them on a production server. */
+  demo?: string[];
 }
 
 /** A page of a query result. */

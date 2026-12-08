@@ -8,6 +8,7 @@ export default defineConfig({
   base: "/ui/",
   plugins: [react(), reasonr({ dir: "none" })],
   resolve: {
+    dedupe: ["react", "react-dom"],
     alias: {
       "@tycheg/reasonr-runtime": fileURLToPath(new URL("../packages/runtime/src/index.ts", import.meta.url)),
       "@tycheg/reasonr-std-ui": fileURLToPath(new URL("../packages/std-ui/src/index.tsx", import.meta.url)),

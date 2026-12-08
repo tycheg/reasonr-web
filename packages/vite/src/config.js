@@ -41,6 +41,8 @@ export async function viteConfig({ ui, primitives, model, engine = "http://local
     root: app,
     base: "/ui/",
     plugins: [react(), ...(await tailwind(ui)), reasonr({ dir: primitives, model, reasonr: compiler, apps })],
+    // One React for the runtime, the catalogs and the sign-in portal, wherever each resolves from.
+    resolve: { dedupe: ["react", "react-dom"] },
     server: {
       fs: { allow: [app, ui, primitives, ...Object.values(apps)] },
       proxy: {

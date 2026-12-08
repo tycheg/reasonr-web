@@ -4,10 +4,12 @@
 // catalog alone. The catalog is loaded for the app of the address, so an
 // app gets only its catalog's styles. The automatic UI draws a primitive
 // without an implementation. In reasonr-ui dev /ui/_primitives is the
-// primitives page on values of the model types.
+// primitives page on values of the model types. The sign-in portal is the
+// authentication module's (@tycheg/reasonr-auth-web).
 import { StrictMode, type ComponentType } from "react";
 import { createRoot } from "react-dom/client";
 import { App, type Registry, type ShellProps, type SignInProps } from "@tycheg/reasonr-runtime";
+import { Portal } from "@tycheg/reasonr-auth-web";
 import catalogs from "virtual:reasonr/catalogs";
 
 interface Catalog {
@@ -34,7 +36,7 @@ if (import.meta.env.DEV && location.pathname.startsWith("/ui/_primitives")) {
   void load().then((cat) =>
     root.render(
       <StrictMode>
-        <App primitives={cat.primitives} shell={cat.Shell} signIn={cat.SignIn} />
+        <App primitives={cat.primitives} shell={cat.Shell} signIn={cat.SignIn} portal={Portal} />
       </StrictMode>,
     ),
   );

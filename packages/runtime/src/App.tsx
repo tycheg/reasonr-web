@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, 
 import { Api, ApiError } from "./api";
 import { renderRoot, ScreenView, type Msg, type Registry, type ScreenEnv } from "./render";
 import {
-  loadActAs, loadSession, oidcCallback, oidcLogin, recentActAs, saveActAs, saveSession, takeActAs, takeSession, testSession,
-  type ActAs, type Session,
+  loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs, saveActAs, saveSession, takeActAs, takeSession,
+  testSession, type ActAs, type Session,
 } from "./session";
 import { detectLang, humanize, LangContext, saveLang, type Lang } from "./i18n";
 import { receipt, sendReceipts } from "./receipts";
@@ -21,6 +21,57 @@ export interface AppProps {
   shell?: ComponentType<ShellProps>;
   /** The sign-in screen by the IdP; a button by default. */
   signIn?: ComponentType<SignInProps>;
+  /**
+   * The sign-in portal (the authentication module's @tycheg/reasonr-auth-web):
+   * choosing an app, an actor type, a role and a person, where the engine
+   * offers it; a bare "sign in as" form without it.
+   */
+  portal?: ComponentType<PortalProps>;
+}
+
+/**
+ * PortalChoice is whom the sign-in portal chose: the runtime signs in with
+ * the test scheme as them (mode test) or acts as them (mode actAs).
+ */
+export interface PortalChoice {
+  app: string;
+  tenant: string;
+  mode: "test" | "actAs";
+  /** The app's actor type, the session's one (the identity actor), the id, who it is; none — a role alone. */
+  actor?: { type: string; signInAs: string; id: string; label: string };
+  roles: string[];
+  newTab: boolean;
+}
+
+/** PortalProps are what the sign-in portal gets. */
+export interface PortalProps {
+  base?: string;
+  app?: string;
+  authorization?: string;
+  tenant?: string;
+  onSignIn(choice: PortalChoice): void;
+}
+
+/**
+ * signInAs signs in as the portal's choice: a test session, or acting as
+ * the person in the caller's own; in this tab (the app opens) or a new one.
+ */
+export function signInAs(base: string, c: PortalChoice) {
+  const app = `${base}/ui/${encodeURIComponent(c.app)}/`;
+  if (c.mode === "actAs") {
+    if (!c.actor) return;
+    if (c.newTab) return openActingAs(base, c.app, c.actor.id, c.actor.label);
+    saveActAs(c.app, { id: c.actor.id, label: c.actor.label });
+    return location.assign(app);
+  }
+  const s = testSession({
+    actor: c.actor?.signInAs, id: c.actor?.id, roles: c.roles, tenant: c.tenant === "default" ? undefined : c.tenant,
+    label: c.actor ? c.actor.label + (c.roles.length ? ", " + c.roles.join(", ") : "") : c.roles.join(", "),
+  });
+  if (c.newTab) return openSignedIn(base, c.app, s);
+  saveSession(s);
+  saveActAs(c.app, null);
+  location.assign(app);
 }
 
 /**
@@ -77,7 +128,7 @@ function routeURL(r: Route): string {
   return `/ui/${encodeURIComponent(r.app)}/${encodeURIComponent(r.screen)}${qs ? "?" + qs : ""}`;
 }
 
-export function App({ primitives, base = "", shell, signIn: SignIn }: AppProps) {
+export function App({ primitives, base = "", shell, signIn: SignIn, portal: Portal }: AppProps) {
   const [session, setSession] = useState<Session | null>(() => {
     takeSession();
     return loadSession();
@@ -167,12 +218,20 @@ export function App({ primitives, base = "", shell, signIn: SignIn }: AppProps) 
     setManifest(null);
   };
 
-  if (!route.app) return <p>Set the app in the address: /ui/&lt;App&gt;</p>;
+  // The sign-in portal: at /ui/ to choose an app and a person; for an app
+  // without a session where the test sign-in works.
+  const demoTenant = login && !login.test ? login.demo?.[0] : undefined;
+  const portal = (app?: string) =>
+    Portal && login?.portal && (login.test || demoTenant || session) ? (
+      <Portal base={base} app={app} tenant={demoTenant} authorization={login.test || demoTenant ? undefined : session?.authorization}
+        onSignIn={(c) => signInAs(base, c)} />
+    ) : null;
+  if (!route.app) return (login ? portal() : <p>…</p>) ?? <p>Set the app in the address: /ui/&lt;App&gt;</p>;
   const acting = actAs && session && <ActingBar app={route.app} actAs={actAs} onSwitch={setActAs} />;
   if (problem) return <>{acting}<p data-rr="problem">{problem}</p></>;
   if (!session) {
     if (!login) return <p>…</p>;
-    if (login.test) return <TestLogin onLogin={(s) => (saveSession(s), setSession(s))} />;
+    if (login.test || (demoTenant && !login.oidc)) return portal(route.app) ?? <TestLogin onLogin={(s) => (saveSession(s), setSession(s))} />;
     if (login.oidc && SignIn) return <SignIn app={route.app} signIn={(hint) => void oidcLogin(login.oidc!, { loginHint: hint })} />;
     if (login.oidc) return <button onClick={() => void oidcLogin(login.oidc!)}>Sign in</button>;
     return <p>Sign-in is not configured: ingress.ui.auth.oidc</p>;
