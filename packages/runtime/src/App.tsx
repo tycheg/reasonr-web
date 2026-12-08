@@ -11,6 +11,7 @@ import { detectLang, humanize, LangContext, saveLang, type Lang } from "./i18n";
 import { receipt, sendReceipts } from "./receipts";
 import type { Login, Manifest, Node, Screen, ScreenData, Value } from "./types";
 import { randomUUID } from "./uuid";
+import { PhoneForm, phonePending, usePhoneStep, type PhoneStep } from "./phone";
 
 export interface AppProps {
   /** Primitive implementations: the module's own over the catalog. */
@@ -83,6 +84,11 @@ export function signInAs(base: string, c: PortalChoice) {
 export interface SignInProps {
   app: string;
   signIn(loginHint?: string): void;
+  /**
+   * The phone sign-in under way: the identity provider brought the person
+   * back to give the code the engine texted (reasonr-auth plan 0035).
+   */
+  phone?: PhoneStep;
 }
 
 export interface ShellProps {
@@ -107,7 +113,7 @@ function parseRoute(): Route {
   const params: Record<string, Value> = {};
   let after: string | undefined;
   new URLSearchParams(location.search).forEach((v, k) => {
-    if (k === "code" || k === "state") return;
+    if (k === "code" || k === "state" || k === "_phone") return;
     if (k === "_after") {
       after = v;
       return;
@@ -157,6 +163,7 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
 
   // The engine's session (BFF): whose its cookie is, once the engine says it keeps sessions.
   const [engineChecked, setEngineChecked] = useState(false);
+  const phone = usePhoneOnReturn(base);
   useEffect(() => {
     new Api(base, null).login().then(setLogin, (e) => setProblem(String(e)));
   }, [base]);
@@ -241,6 +248,7 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
   if (!route.app) return (login ? portal() : <p>…</p>) ?? <p>Set the app in the address: /ui/&lt;App&gt;</p>;
   const acting = actAs && session && <ActingBar app={route.app} actAs={actAs} onSwitch={setActAs} />;
   if (problem) return <>{acting}<p data-rr="problem">{problem}</p></>;
+  if (!session && phone) return SignIn ? <SignIn app={route.app} signIn={() => {}} phone={phone} /> : <PhoneForm step={phone} />;
   if (!session) {
     if (!login || !engineChecked) return <p>…</p>;
     if (login.test || (demoTenant && !login.oidc && !login.session)) return portal(route.app) ?? <TestLogin onLogin={(s) => (saveSession(s), setSession(s))} />;
@@ -495,4 +503,10 @@ function hasLive(nodes: Screen["nodes"] | undefined): boolean {
     if (hasLive(n.children)) return true;
   }
   return false;
+}
+
+/** usePhoneOnReturn is the phone sign-in's step when the address is its return. */
+function usePhoneOnReturn(base: string): PhoneStep | null {
+  const [pending] = useState(phonePending);
+  return usePhoneStep(base, pending);
 }

@@ -28,6 +28,7 @@ screen AdminOrder(orderId Order.Id)
 
   Otherwise the engine keeps the session (`ingress[].ui.auth.session`):
   - the runtime goes to `/auth/login` (an app's own sign-in screen passes a hint, such as a phone number);
+  - by phone, the identity provider brings the person back (`?_phone=1`) to give the code the engine texted. The app's `SignIn` screen gets the step as `phone` (`PhoneStep`), or the runtime's plain form draws it;
   - the browser has only the engine's httpOnly cookie;
   - requests carry `X-Reasonr-Session`;
   - `/auth/me` says who is signed in;
