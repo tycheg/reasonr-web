@@ -114,12 +114,17 @@ func (r *Runner) NewRunDriver(ctx context.Context, run int) (reasonr.Driver, fun
 // step in the first run (port.TestRuns.Runs).
 func (r *Runner) Runs(d reasonr.Driver) int { return max(1, d.(*Driver).places) }
 
-// Uncovered gives the app places no step went through (--coverage ui).
+// Uncovered gives the app places no step went through (--coverage ui);
+// the apps of a module the model requires are left out, its own tests
+// cover them.
 func (r *Runner) Uncovered() []string {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	var out []string
 	for _, a := range r.UI.Apps {
+		if a.Module != "" {
+			continue
+		}
 		for _, p := range a.Places {
 			if !r.used[p.Name] {
 				out = append(out, p.Name)
