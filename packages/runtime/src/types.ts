@@ -194,6 +194,8 @@ export interface Login {
   oidc?: { issuer: string; clientId: string; scopes?: string[] };
   /** The sign-in portal is there (GET /app/_portal). */
   portal?: boolean;
+  /** The engine signs people in and keeps their session (BFF): /auth/login, /auth/me, /auth/logout. */
+  session?: boolean;
   /** The demo tenants: the test sign-in works in them on a production server. */
   demo?: string[];
 }

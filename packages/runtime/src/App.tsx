@@ -4,8 +4,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType, 
 import { Api, ApiError } from "./api";
 import { renderRoot, ScreenView, type Msg, type Registry, type ScreenEnv } from "./render";
 import {
-  loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs, saveActAs, saveSession, takeActAs, takeSession,
-  testSession, type ActAs, type Session,
+  engineSession, engineSignIn, engineSignOut, loadActAs, loadSession, oidcCallback, oidcLogin, openActingAs, openSignedIn, recentActAs,
+  saveActAs, saveSession, takeActAs, takeSession, testSession, type ActAs, type Session,
 } from "./session";
 import { detectLang, humanize, LangContext, saveLang, type Lang } from "./i18n";
 import { receipt, sendReceipts } from "./receipts";
@@ -50,6 +50,8 @@ export interface PortalProps {
   authorization?: string;
   tenant?: string;
   onSignIn(choice: PortalChoice): void;
+  /** Sign in to the app with one's own account at the identity provider; none — not offered. */
+  onAccount?(app: string): void;
 }
 
 /**
@@ -153,9 +155,18 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
   const langState = useMemo(() => ({ lang, setLang: (l: Lang) => (saveLang(l), setLangState(l)) }), [lang]);
   const api = useMemo(() => new Api(base, session, lang, actAs), [base, session, lang, actAs]);
 
+  // The engine's session (BFF): whose its cookie is, once the engine says it keeps sessions.
+  const [engineChecked, setEngineChecked] = useState(false);
   useEffect(() => {
     new Api(base, null).login().then(setLogin, (e) => setProblem(String(e)));
   }, [base]);
+  useEffect(() => {
+    if (!login?.session || session) return setEngineChecked(true);
+    engineSession(base).then((s) => {
+      if (s) (saveSession(s), setSession(s));
+      setEngineChecked(true);
+    }, () => setEngineChecked(true));
+  }, [base, login, session]);
   useEffect(() => {
     if (login?.oidc && !session) {
       oidcCallback(login.oidc).then((s) => s && (saveSession(s), setSession(s)), (e) => setProblem(String(e)));
@@ -214,6 +225,7 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
   const logout = () => {
     setActAs(null);
     saveSession(null);
+    if (session?.cookie) return engineSignOut(base, route.app);
     setSession(null);
     setManifest(null);
   };
@@ -223,15 +235,17 @@ export function App({ primitives, base = "", shell, signIn: SignIn, portal: Port
   const demoTenant = login && !login.test ? login.demo?.[0] : undefined;
   const portal = (app?: string) =>
     Portal && login?.portal && (login.test || demoTenant || session) ? (
-      <Portal base={base} app={app} tenant={demoTenant} authorization={login.test || demoTenant ? undefined : session?.authorization}
-        onSignIn={(c) => signInAs(base, c)} />
+      <Portal base={base} app={app} tenant={demoTenant} authorization={login.test || demoTenant || session?.cookie ? undefined : session?.authorization}
+        onSignIn={(c) => signInAs(base, c)} onAccount={login.session ? (a) => engineSignIn(base, a) : undefined} />
     ) : null;
   if (!route.app) return (login ? portal() : <p>…</p>) ?? <p>Set the app in the address: /ui/&lt;App&gt;</p>;
   const acting = actAs && session && <ActingBar app={route.app} actAs={actAs} onSwitch={setActAs} />;
   if (problem) return <>{acting}<p data-rr="problem">{problem}</p></>;
   if (!session) {
-    if (!login) return <p>…</p>;
-    if (login.test || (demoTenant && !login.oidc)) return portal(route.app) ?? <TestLogin onLogin={(s) => (saveSession(s), setSession(s))} />;
+    if (!login || !engineChecked) return <p>…</p>;
+    if (login.test || (demoTenant && !login.oidc && !login.session)) return portal(route.app) ?? <TestLogin onLogin={(s) => (saveSession(s), setSession(s))} />;
+    if (login.session && SignIn) return <SignIn app={route.app} signIn={(hint) => engineSignIn(base, route.app, { hint })} />;
+    if (login.session) return <button data-rr="signin" onClick={() => engineSignIn(base, route.app)}>Sign in</button>;
     if (login.oidc && SignIn) return <SignIn app={route.app} signIn={(hint) => void oidcLogin(login.oidc!, { loginHint: hint })} />;
     if (login.oidc) return <button onClick={() => void oidcLogin(login.oidc!)}>Sign in</button>;
     return <p>Sign-in is not configured: ingress.ui.auth.oidc</p>;

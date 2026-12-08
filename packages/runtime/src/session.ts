@@ -4,8 +4,13 @@ import type { Login } from "./types";
 import { randomUUID } from "./uuid";
 
 export interface Session {
-  /** The value of the Authorization header. */
+  /** The value of the Authorization header; "" — the engine's session cookie. */
   authorization: string;
+  /**
+   * The engine keeps the session (BFF, reasonr-auth plan 0035): the
+   * browser has only its httpOnly cookie, and requests say they ride it.
+   */
+  cookie?: boolean;
   /** The actor identifier — the value of me; roles have none. */
   me?: string;
   /** Who signed in — for display. */
@@ -286,4 +291,29 @@ function jwtClaims(token: string): Record<string, unknown> {
   } catch {
     return {};
   }
+}
+
+// ---------------------------------------------------------------------------
+// The engine's session (BFF): the engine signs in through the identity
+// provider and keeps the tokens; the browser has an httpOnly cookie.
+
+/** engineSession asks the engine whose session the cookie is; null — none. */
+export async function engineSession(base: string): Promise<Session | null> {
+  const resp = await fetch(base + "/auth/me", { headers: { "X-Reasonr-Session": "1" } });
+  if (!resp.ok) return null;
+  const me = (await resp.json()) as { me?: string; name?: string; tenant?: string };
+  return { authorization: "", cookie: true, me: me.me, label: me.name || me.me?.slice(0, 8) || "" };
+}
+
+/** engineSignIn goes to the engine's sign-in for the app: the identity provider, then back here. */
+export function engineSignIn(base: string, app: string, opts: { hint?: string; tenant?: string } = {}) {
+  const q = new URLSearchParams({ app, back: location.pathname + location.search });
+  if (opts.hint) q.set("hint", opts.hint);
+  if (opts.tenant) q.set("tenant", opts.tenant);
+  location.assign(`${base}/auth/login?${q}`);
+}
+
+/** engineSignOut ends the engine's session and the provider's, then comes back to the app. */
+export function engineSignOut(base: string, app: string) {
+  location.assign(`${base}/auth/logout?` + new URLSearchParams({ back: `/ui/${encodeURIComponent(app)}/` }));
 }

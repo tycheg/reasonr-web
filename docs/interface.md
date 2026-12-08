@@ -24,7 +24,16 @@ screen AdminOrder(orderId Order.Id)
   3. a role;
   4. a person from the list.
 
-  The session is the one the identity provider's token would give: the identity actor (`Auth.User`) and static roles. Support acts as the person chosen (`X-Reasonr-Act-As`). Without the portal component the runtime shows a bare "sign in as" form. Otherwise sign-in goes through OIDC (the authorization code and PKCE), and `me` is the token's `sub`.
+  The session is the one the identity provider's token would give: the identity actor (`Auth.User`) and static roles. Support acts as the person chosen (`X-Reasonr-Act-As`). Without the portal component the runtime shows a bare "sign in as" form.
+
+  Otherwise the engine keeps the session (`ingress[].ui.auth.session`):
+  - the runtime goes to `/auth/login` (an app's own sign-in screen passes a hint, such as a phone number);
+  - the browser has only the engine's httpOnly cookie;
+  - requests carry `X-Reasonr-Session`;
+  - `/auth/me` says who is signed in;
+  - sign-out goes through `/auth/logout`.
+
+  Without that, the runtime signs in itself through OIDC (the authorization code and PKCE). `me` is the token's `sub`.
 
 ```yaml
 ingress:

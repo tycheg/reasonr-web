@@ -63,13 +63,17 @@ export function tokens<T>(v: T): T {
 /** The header with the user a caller acts as (the engine's X-Reasonr-Act-As). */
 export const actAsHeader = "X-Reasonr-Act-As";
 
+/** The header of a request that rides the engine's session cookie (CSRF). */
+export const sessionHeader = "X-Reasonr-Session";
+
 export class Api {
   constructor(public base: string, public session: Session | null, public lang?: string, public actAs?: ActAs | null) {}
 
   /** The credentials headers: the session and the user acted as. */
   private auth(headers: Record<string, string>) {
     if (!this.session) return;
-    headers["Authorization"] = this.session.authorization;
+    if (this.session.cookie) headers[sessionHeader] = "1";
+    else headers["Authorization"] = this.session.authorization;
     if (this.actAs) headers[actAsHeader] = this.actAs.actor ? `${this.actAs.actor}:${this.actAs.id}` : this.actAs.id;
   }
 
@@ -174,7 +178,8 @@ export class Api {
     if (!this.session || (this.actAs && !this.actAs.actor)) return () => {};
     const url = new URL(this.base + "/api/ws" + (onChange ? "?changes=1" : ""), location.href);
     url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
-    const protocols = ["reasonr", wsCredentials(this.session.authorization)];
+    // The engine's session rides its cookie: the subprotocol carries no credentials.
+    const protocols = this.session.cookie ? ["reasonr"] : ["reasonr", wsCredentials(this.session.authorization)];
     if (this.actAs) protocols.push("actas." + base64url(`${this.actAs.actor}:${this.actAs.id}`));
     let ws: WebSocket;
     try {
