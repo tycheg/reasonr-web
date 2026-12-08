@@ -147,14 +147,25 @@ function handOff(s: Session): string | undefined {
 }
 
 /**
- * takeSession takes the session a tab handed over (#…from=<key>) into this
- * tab's own; stale hand-offs go. A browser may give the new tab a copy of
+ * takeSession takes the session a tab handed over (#…from=<key>), or a
+ * test session (#test=…), into this tab's own; stale hand-offs go. A browser may give the new tab a copy of
  * the opener's sessionStorage: the session handed over wins, and without
  * #as=… the copy's acting as someone goes too.
  */
 export function takeSession() {
   try {
     const hash = location.hash.startsWith("#") ? new URLSearchParams(location.hash.slice(1)) : null;
+    // A test session the manual test driver's checklist opens the app with
+    // (plan 0036): #test=<Test authorization>&label=<who>. Only a test mode
+    // server accepts it.
+    const test = hash?.get("test") ?? "";
+    if (test.startsWith("Test ")) {
+      const me = /actor=[^:\s]+:([^\s,]+)/.exec(test)?.[1];
+      saveSession({ authorization: test, me, label: hash?.get("label") || "test" });
+      dropActAs();
+      history.replaceState(history.state, "", location.pathname + location.search);
+      return;
+    }
     const from = hash?.get("from") ?? null;
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);

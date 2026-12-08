@@ -40,6 +40,20 @@ describe("acting as a user", () => {
     expect(Object.keys(localStorage).filter((k) => k.startsWith("reasonr.handoff."))).toEqual([]);
   });
 
+  it("the manual test checklist opens an app with a test session, once", () => {
+    const auth = "Test tenant=t1 actor=Riders.Rider:r1";
+    history.replaceState(null, "", "/ui/Rider/#" + new URLSearchParams({ test: auth, label: "Riders.Rider:r1" }));
+    takeSession();
+    expect(loadSession()).toEqual({ authorization: auth, me: "r1", label: "Riders.Rider:r1" });
+    expect(location.hash).toBe("");
+  });
+
+  it("an address with another authorization than a test one signs nobody in", () => {
+    history.replaceState(null, "", "/ui/Rider/#" + new URLSearchParams({ test: "Bearer x.y.z" }));
+    takeSession();
+    expect(loadSession()).toBeNull();
+  });
+
   it("a stale hand-off is dropped and never signs a tab in", () => {
     localStorage.setItem("reasonr.handoff.k1", JSON.stringify({ session: admin, at: Date.now() - 120_000 }));
     history.replaceState(null, "", actAsURL("", "Rider", "r1", "Sophia", "k1"));
