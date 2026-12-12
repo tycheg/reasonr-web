@@ -1,3 +1,11 @@
+// Without vitest's globals, Testing Library does not unmount by itself: a
+// tree left mounted may run React's pending work after jsdom is gone
+// ("window is not defined" once the file ends).
+import { cleanup } from "@testing-library/react";
+import { afterEach } from "vitest";
+
+afterEach(() => cleanup());
+
 // jsdom: what it lacks and Ant Design needs.
 Object.defineProperty(window, "matchMedia", {
   writable: true,
